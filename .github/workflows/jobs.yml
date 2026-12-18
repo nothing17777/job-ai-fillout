@@ -34,8 +34,8 @@ jobs:
           mkdir -p site/jobs site/lib site/icons
           cp jobs/* site/jobs/
           cp lib/defaults.js lib/pageutil.js lib/match.js lib/jobfeed.js lib/jobpresets.js lib/pages.css site/lib/
-          cp icons/icon48.png icons/icon128.png site/icons/
-          printf '<!doctype html><meta charset="utf-8"><title>Undergrad internships</title><meta http-equiv="refresh" content="0; url=jobs/jobs.html"><a href="jobs/jobs.html">Undergrad internships</a>\n' > site/index.html
+          cp icons/icon32.png icons/icon48.png icons/icon128.png site/icons/
+          printf '<!doctype html><meta charset="utf-8"><title>Undergrad internships</title><link rel="icon" type="image/png" href="icons/icon48.png"><meta http-equiv="refresh" content="0; url=jobs/jobs.html"><a href="jobs/jobs.html">Undergrad internships</a>\n' > site/index.html
           touch site/.nojekyll
       - name: Get yesterday's list (to mark new jobs)
         run: curl -sfL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/jobs.json" -o site/jobs.json.prev || echo "no previous list"

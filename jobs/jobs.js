@@ -38,7 +38,7 @@
 
   /* ---------- state ---------- */
   const DEFAULTS = {
-    feeds: { simplify: true, vansh: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
+    feeds: { simplify: true, vansh: true, zapply: true, zapplyML: true, dreamwork: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
     usePreset: true, presetLA: false, sources: [], keys: { adzunaId: '', adzunaKey: '' }, hidden: [], saved: [],
     filters: { internOnly: true, fields: { swe: true, security: true, aiml: true, ee: true }, location: 'los angeles, remote', keywords: '', exclude: '', maxAgeDays: 0, sort: 'match', onlyNew: false, hideTracked: false, showHidden: false },
     resume: ''
@@ -354,7 +354,9 @@
       C.credits = d.credits || [];
       C.bySource = { daily: (d.jobs || []).map(j => Object.assign({ text: '', department: '', salary: '', category: '', terms: '', sponsorship: '' }, j)) };
       rebuild(); render(); renderSources();
-      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${d.jobs.length.toLocaleString()} internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.`);
+      const cov = Object.values(d.coverage || {});
+      const covTxt = cov.length ? ` Overlap check: ${cov.map(c => `${c.percent}% of ${c.label}' California internships were also found by the other sources`).join('; ')}.` : '';
+      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${d.jobs.length.toLocaleString()} internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.` + covTxt);
     } catch (e) { setStatus('Could not load today\'s jobs: ' + e.message, true); }
     $('refresh').disabled = false;
   }

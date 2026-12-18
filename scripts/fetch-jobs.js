@@ -23,7 +23,7 @@ const fetchUA = (url, init = {}) => {
 };
 
 const keys = { adzunaId: Deno.env.get('ADZUNA_APP_ID') || '', adzunaKey: Deno.env.get('ADZUNA_APP_KEY') || '' };
-const feeds = ['simplify', 'vansh', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
+const feeds = ['simplify', 'vansh', 'zapply', 'zapplyML', 'dreamwork', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
 const sources = feeds.map(type => ({ type, ref: '', name: F.SOURCES[type].fixedName || F.SOURCES[type].label }))
   .concat(PRESET.filter(p => !['google', 'apple', 'amazon'].includes(p.type)));
 
@@ -43,6 +43,20 @@ await F.fetchAll(sources, ctx, async (s, r) => {
   status[k] = { name: s.name || F.SOURCES[s.type].label, type: s.type, count: r.jobs.length, kept: jobsBySource[k].length, error: r.error || '' };
   if (++done % 50 === 0) console.log(`${done}/${sources.length} sources · ${Math.round((Date.now() - t0) / 1000)}s`);
 });
+
+// Coverage estimate: for each list, the share of its California internships that the *other* sources found on
+// their own. If independent sources mostly find the same jobs, the combined set is close to complete.
+const nk = s => String(s || '').toLowerCase().replace(/\b(inc|llc|corp|corporation|company|the)\b/g, '').replace(/[^a-z0-9]+/g, '');
+const keyOf = j => nk(j.company) + '|' + nk(j.title).replace(/(summer)?20\d\d|intern(ship)?|coop/g, '');
+const ca = j => F.REGIONS.california.test(j.location);
+const coverage = {};
+for (const k of Object.keys(jobsBySource).filter(k => F.SOURCES[k] && F.SOURCES[k].kind === 'list')) {
+  const mine = new Set(jobsBySource[k].filter(ca).map(keyOf));
+  const others = new Set(Object.entries(jobsBySource).filter(([o]) => o !== k).flatMap(([, l]) => l.filter(ca).map(keyOf)));
+  const found = [...mine].filter(x => others.has(x)).length;
+  if (mine.size >= 20) coverage[k] = { label: F.SOURCES[k].label, californiaInternships: mine.size, alsoFoundElsewhere: found, percent: Math.round(100 * found / mine.size) };
+}
+console.log('coverage', JSON.stringify(coverage));
 
 // boards first, so duplicates keep the version with a description
 const order = { company: 0, feed: 1, list: 2 };
@@ -71,7 +85,7 @@ const slim = jobs.map(j => {
   return o;
 });
 const credits = Array.from(new Set(Object.keys(jobsBySource).map(k => (F.SOURCES[k.split(':')[0]] || {}).credit).filter(Boolean)));
-const out = { generatedAt: now, tookSeconds: Math.round((Date.now() - t0) / 1000), scope: SCOPE, sources: Object.keys(status).length, errors: Object.values(status).filter(s => s.error).length, credits, status, jobs: slim };
+const out = { coverage, generatedAt: now, tookSeconds: Math.round((Date.now() - t0) / 1000), scope: SCOPE, sources: Object.keys(status).length, errors: Object.values(status).filter(s => s.error).length, credits, status, jobs: slim };
 await Deno.mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true });
 await Deno.writeTextFile(OUT, JSON.stringify(out));
 const la = slim.filter(j => F.REGIONS.la.test(j.location)).length;

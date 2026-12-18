@@ -2,6 +2,10 @@
 
 A Chrome extension that fills job applications using the AI chats you already use. It asks them through your own signed-in session, so no API key is needed, and falls back to a local Llama model (Ollama). You can also connect API keys or a local gateway.
 
+[![Job AI Fillout filling a practice application, refining an answer, showing the resume match, and leaving Submit to you](docs/demo.gif)](docs/demo.mp4)
+
+*Recorded on the extension's built-in practice application, with a made-up person and sample AI answers. Click for the [video with sound](docs/demo.mp4) (40 seconds).*
+
 ## Install
 
 1. Open `chrome://extensions` and turn on **Developer mode**.

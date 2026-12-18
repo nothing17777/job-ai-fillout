@@ -39,7 +39,14 @@ jobs:
           touch site/.nojekyll
       - name: Get yesterday's list (to mark new jobs)
         run: curl -sfL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/jobs.json" -o site/jobs.json.prev || echo "no previous list"
+      # a code push only redeploys the page with the last list (fast); the daily and manual runs fetch everything
+      - name: Reuse the last list (code push)
+        id: reuse
+        if: github.event_name == 'push'
+        run: |
+          if [ -s site/jobs.json.prev ]; then mv site/jobs.json.prev site/jobs.json; echo "done=1" >> "$GITHUB_OUTPUT"; else echo "No previous list, fetching"; fi
       - name: Fetch jobs
+        if: steps.reuse.outputs.done != '1'
         env:
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
           ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}

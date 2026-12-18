@@ -35,7 +35,7 @@ The first check reads every source and takes about 10 minutes, because Workday b
 
 ### Shared site, updated daily
 
-A GitHub Action (`.github/workflows/jobs.yml`) reads every source each morning and publishes the page with the day's listings on GitHub Pages, so anyone can use it from a link without installing anything. Match scores come from a resume pasted on the page, which stays in that browser. To refresh it right away, open **Actions → Daily jobs → Run workflow**. To also include Adzuna, add the repository secrets `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`.
+A GitHub Action (`.github/workflows/jobs.yml`) reads every source each morning and publishes the page with the day's listings on GitHub Pages, so anyone can use it from a link without installing anything. With the extension installed, the site uses the resume saved in it for match scores, **Save** goes into the extension's tracker (with each job's stage shown), **Tailor resume** opens the extension's tailoring page, and **Apply** links get filled. Without the extension, you can paste a resume on the page instead; it stays in that browser. To refresh it right away, open **Actions → Daily jobs → Run workflow**. To also include Adzuna, add the repository secrets `ADZUNA_APP_ID` and `ADZUNA_APP_KEY`.
 
 ### As a website on your computer
 

@@ -143,7 +143,7 @@
   let scoreRun = 0;
   async function scoreVisible() {
     const run = ++scoreRun;
-    if (!resumeText) { $('scoring').textContent = IS_EXT ? 'Add your resume in the extension to see match scores.' : 'Paste your resume below to see match scores.'; return; }
+    if (!resumeText) { $('scoring').textContent = IS_EXT || EXT ? 'Add your resume in the extension to see match scores.' : 'Install the extension (or paste your resume below) to see match scores.'; return; }
     // score everything we already have text for (fast, ~2 ms a job), so "best match" sorts the whole list
     let n = 0;
     for (const j of VIEW) {
@@ -188,7 +188,7 @@
     if (j.inLA) pills.push(h('span', { class: 'pill la' }, 'LA area'));
     if (j.remote) pills.push(h('span', { class: 'pill' }, 'Remote'));
     F.fieldsOf(j).forEach(k => pills.push(h('span', { class: 'pill' }, FIELD_SHORT[k])));
-    if (j.terms) pills.push(h('span', { class: 'pill' }, j.terms.split(',')[0]));
+    if (j.terms && !/^\s*(n\/?a|none|-)?\s*$/i.test(j.terms.split(',')[0])) pills.push(h('span', { class: 'pill' }, j.terms.split(',')[0]));
     if (j.salary) pills.push(h('span', { class: 'pill ok' }, j.salary));
     if (/offers sponsorship/i.test(j.sponsorship)) pills.push(h('span', { class: 'pill ok' }, 'Sponsors visas'));
     if (/does not offer|u\.?s\.? citizen/i.test(j.sponsorship)) pills.push(h('span', { class: 'pill warn' }, j.sponsorship));
@@ -204,7 +204,7 @@
       h('div', { class: 'acts' },
         h('a', { class: 'btn primary', href: j.url, target: '_blank', rel: 'noopener', title: IS_EXT ? 'Opens the application; the extension fills it' : 'Opens the application' }, 'Apply'),
         h('button', { class: 'secondary', type: 'button', disabled: isSaved, onclick: () => save(j) }, isSaved ? 'Saved' : 'Save'),
-        IS_EXT ? h('button', { class: 'secondary', type: 'button', onclick: () => tailor(j), title: 'Make a version of your resume for this job' }, 'Tailor resume') : null,
+        IS_EXT || EXT ? h('button', { class: 'secondary', type: 'button', onclick: () => tailor(j), title: 'Make a version of your resume for this job' }, 'Tailor resume') : null,
         h('button', { class: 'ghost', type: 'button', onclick: () => toggleHide(j) }, hidden ? 'Unhide' : 'Hide')));
     return li;
   }
@@ -263,12 +263,48 @@
 
   function setStatus(t, bad) { $('status').textContent = t; $('status').className = 'small ' + (bad ? 'bad' : 'muted'); }
 
+  /* ---------- the extension, when this page is the website (content/jobsite.js answers) ---------- */
+  // It gives us the resume saved in the extension and takes Save / Tailor. Without the extension, the page
+  // falls back to a pasted resume and a list saved in this browser.
+  let EXT = null; // { resume, tracked } once the extension has said hello
+  const bridge = (() => {
+    const waits = new Map(); let n = 0;
+    window.addEventListener('message', e => {
+      if (IS_EXT || e.source !== window || e.origin !== location.origin || !e.data || e.data.source !== 'jaa-ext') return;
+      if (e.data.type === 'hello') { onExtension(e.data); return; }
+      const w = waits.get(e.data.id); if (w) { waits.delete(e.data.id); w(e.data.result); }
+    });
+    const call = (type, payload) => new Promise(res => { const id = ++n; waits.set(id, res); window.postMessage({ source: 'jaa-page', id, type, payload }, location.origin); setTimeout(() => { if (waits.delete(id)) res(null); }, 8000); });
+    return { call, hello: () => window.postMessage({ source: 'jaa-page', type: 'hello' }, location.origin) };
+  })();
+  function setTracked(list) {
+    tracked = new Map();
+    (list || []).forEach(a => { if (a.key) tracked.set(a.key, a); if (a.url) tracked.set(nu(a.url), a); if (a.formUrl) tracked.set(nu(a.formUrl), a); });
+  }
+  function onExtension(d) {
+    const first = !EXT;
+    EXT = { resume: String(d.resume || '') };
+    document.body.classList.add('has-ext');
+    setTracked(d.tracked);
+    const before = resumeText;
+    const pasted = (S && S.resume) || '';
+    resumeText = EXT.resume.trim().length > 40 ? EXT.resume : pasted.trim().length > 40 ? pasted : '';
+    $('resumeFrom').textContent = EXT.resume.trim().length > 40 ? 'Match scores use the resume saved in your Job AI Fillout extension.' : 'Your extension has no resume yet. Add one in its settings (Resume), or paste one below.';
+    $('resumeCard').classList.toggle('need', EXT.resume.trim().length <= 40);
+    if (first || before !== resumeText) { scores.clear(); }
+    if (S && ALL) render();
+  }
+
   /* ---------- actions ---------- */
   async function save(j) {
     if (IS_EXT) {
       const r = await JAA.page.send({ type: 'tracker:bookmark', entry: { company: j.company, title: j.title, url: j.url, site: j.via, location: j.location, salary: j.salary } });
       if (!r || !r.ok) { setStatus((r && r.error) || 'Could not save to the tracker.', true); return; }
       await loadTracker();
+    } else if (EXT) {
+      const r = await bridge.call('save', { company: j.company, title: j.title, url: j.url, site: j.via, location: j.location, salary: j.salary });
+      if (!r || !r.ok) { setStatus((r && r.error) || 'Could not save to your tracker in the extension.', true); return; }
+      setTracked(await bridge.call('tracked'));
     } else {
       S.saved.push({ id: j.id, company: j.company, title: j.title, url: j.url, at: new Date().toISOString() }); saveSettings();
     }
@@ -284,7 +320,9 @@
   async function tailor(j) {
     let text = j.text;
     if (!text) text = await F.fetchDetail(j, { fetch: doFetch });
-    await JAA.page.send({ type: 'tailor:open', job: { title: j.title, company: j.company, description: text || '', url: j.url, site: j.via, key: keyOf(j.url) } });
+    const job = { title: j.title, company: j.company, description: text || '', url: j.url, site: j.via, key: keyOf(j.url) };
+    if (IS_EXT) await JAA.page.send({ type: 'tailor:open', job });
+    else if (EXT) await bridge.call('tailor', job);
   }
 
   async function addSource(e) {
@@ -318,7 +356,7 @@
   }
   async function loadResume() {
     if (IS_EXT) { const { resumeMaster, profile } = await chrome.storage.local.get(['resumeMaster', 'profile']); resumeText = M.resumeTextOf(profile || {}, resumeMaster || null); }
-    else resumeText = S.resume || '';
+    else resumeText = EXT && EXT.resume.trim().length > 40 ? EXT.resume : S.resume || '';
     resumeText = resumeText.trim().length > 40 ? resumeText : '';
   }
 
@@ -335,7 +373,7 @@
     $('adzunaId').oninput = e => { S.keys.adzunaId = e.target.value.trim(); saveSettings(); };
     $('adzunaKey').oninput = e => { S.keys.adzunaKey = e.target.value.trim(); saveSettings(); };
     $('resumeText').value = S.resume || '';
-    $('resumeText').oninput = e => { S.resume = e.target.value; saveSettings(); clearTimeout(rT); rT = setTimeout(async () => { await loadResume(); scores.clear(); render(); }, 600); };
+    $('resumeText').oninput = e => { S.resume = e.target.value; saveSettings(); clearTimeout(rT); rT = setTimeout(async () => { if (EXT) onExtension({ resume: EXT.resume, tracked: [...new Set(tracked.values())] }); else { await loadResume(); scores.clear(); render(); } }, 600); };
   }
   let rT = 0, cT = 0;
   function changed() { saveSettings(); shown = PAGE; clearTimeout(cT); cT = setTimeout(render, 150); }
@@ -372,6 +410,7 @@
       $('more').onclick = () => { shown += PAGE; render(); };
       $('getExt').onclick = e => { e.preventDefault(); alert('Install Job AI Fillout in Chrome (download the repo, then chrome://extensions → Developer mode → Load unpacked → the folder). Then every "Apply" link opens an application it can fill.'); };
       await loadStatic(true);
+      bridge.hello();
       return;
     }
     C = Object.assign({ bySource: {}, status: {}, lastCheck: '', prevCheck: '' }, (await store.get('jobCache')) || {});
@@ -383,6 +422,7 @@
     $('addForm').onsubmit = addSource;
     $('getExt').onclick = e => { e.preventDefault(); alert('Install Job AI Fillout in Chrome (chrome://extensions → Load unpacked → this project\'s folder). Then every "Apply" link opens an application it can fill.'); };
     if (IS_EXT) chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && (ch.applications)) loadTracker().then(render); if (area === 'local' && (ch.profile || ch.resumeMaster)) loadResume().then(() => { scores.clear(); render(); }); });
+    if (!IS_EXT) bridge.hello();
     if (!C.lastCheck) setStatus('Press "Check for jobs" to load listings. The first check reads every source and takes a few minutes.');
   }
   init().catch(e => setStatus('Could not start: ' + (e && e.message || e), true));

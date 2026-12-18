@@ -52,3 +52,7 @@ body.web .ext-only,body.ext .web-only{display:none!important}
 
 /* static site (GitHub Pages): sources are fixed by the daily run */
 body.static #sourcesCard .feeds,body.static #sourcesCard .tog,body.static #addForm,body.static #addMsg,body.static #sources,body.static #adzunaKeys,body.static #sourcesCard h3:not(:nth-last-of-type(1)){display:none!important}
+
+/* website with the extension installed: resume and saving come from the extension */
+body.has-ext #getExt{display:none}
+body.has-ext #resumeCard:not(.need) textarea{display:none}

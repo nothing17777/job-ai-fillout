@@ -87,6 +87,18 @@
   "content_scripts": [
     {
       "matches": [
+        "https://nothing17777.github.io/job-ai-fillout/*",
+        "http://localhost/jobs/*",
+        "http://127.0.0.1/jobs/*"
+      ],
+      "js": [
+        "lib/match.js",
+        "content/jobsite.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
         "https://*.greenhouse.io/*",
         "https://jobs.lever.co/*",
         "https://jobs.ashbyhq.com/*",

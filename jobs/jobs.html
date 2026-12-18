@@ -5,12 +5,13 @@
 <link rel="stylesheet" href="jobs.css">
 </head>
 <body>
-<div class="top"><img src="../icons/icon48.png" width="30" height="30" alt=""><strong>Find internships</strong><span class="sp"></span><span class="ext-only"><a href="../options/options.html#tracker" target="_blank">Tracker</a>&nbsp;&nbsp;<a href="../options/options.html#resume" target="_blank">Resume</a></span><span class="web-only"><a href="#" id="getExt">Get the extension to auto-fill applications</a></span></div>
+<div class="top"><img src="../icons/icon48.png" width="30" height="30" alt=""><strong><span class="ext-only">Find internships</span><span class="web-only">Undergrad internships</span></strong><span class="sp"></span><span class="ext-only"><a href="../options/options.html#tracker" target="_blank">Tracker</a>&nbsp;&nbsp;<a href="../options/options.html#resume" target="_blank">Resume</a></span><span class="web-only"><a href="#" id="getExt">Get the extension to auto-fill applications</a></span></div>
 <main class="wide">
   <section class="card intro">
     <div class="row">
       <div class="grow">
-        <h2>Internships in software, security, AI and electrical engineering</h2>
+        <h2><span class="ext-only">Internships</span><span class="web-only">Undergrad internships</span> in software, security, AI and electrical engineering</h2>
+        <p class="muted small web-only">Only internships open to undergrads. Listings just for Master's, MBA or PhD students are left out.</p>
         <p class="muted small" id="summary">Checks internship lists, hundreds of company job boards and open job feeds, then puts Los Angeles first.</p>
       </div>
       <div class="refresh"><button id="refresh" class="primary big" type="button">Check for jobs</button></div>
@@ -26,12 +27,12 @@
       <label class="tog chip"><input type="checkbox" data-field="security"> Cybersecurity</label>
       <label class="tog chip"><input type="checkbox" data-field="aiml"> AI / ML / data</label>
       <label class="tog chip"><input type="checkbox" data-field="ee"> Electrical / hardware</label>
-      <label class="tog"><input id="fIntern" type="checkbox"> Internships only</label>
+      <label class="tog ext-only"><input id="fIntern" type="checkbox"> Internships only</label>
     </div>
     <div class="grid">
       <label class="f">Location (first one ranks highest)<input id="fLocation" type="text" placeholder="los angeles, remote"></label>
       <label class="f">Title or company has<input id="fKeywords" type="text" placeholder="backend, robotics, nvidia"></label>
-      <label class="f">Title doesn't have<input id="fExclude" type="text" placeholder="phd, masters"></label>
+      <label class="f">Title doesn't have<input id="fExclude" type="text" placeholder="manager, sales"></label>
       <label class="f">Posted<select id="fAge"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option></select></label>
       <label class="f">Then sort by<select id="fSort"><option value="match">Best match to my resume</option><option value="new">Newest</option><option value="company">Company</option></select></label>
     </div>

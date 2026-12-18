@@ -45,7 +45,7 @@ The same page also runs as a website, with a small server that fetches the job s
 deno run --allow-net --allow-read --allow-env web/server.js
 ```
 
-Then open http://127.0.0.1:8787. On the website, paste your resume on the page to get match scores, and install the extension so **Apply** links get filled. To let other people use it, run with `HOST=0.0.0.0 PUBLIC=1`: the server then only fetches known job sites, so it can't be used as an open proxy.
+Then open http://127.0.0.1:8787. The website is for undergrads only: it always shows internships and leaves out ones that only take Master's, MBA or PhD students (the extension's page still shows everything). On the website, paste your resume on the page to get match scores, and install the extension so **Apply** links get filled. To let other people use it, run with `HOST=0.0.0.0 PUBLIC=1`: the server then only fetches known job sites, so it can't be used as an open proxy.
 
 ## How answers are found
 

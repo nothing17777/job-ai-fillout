@@ -1,6 +1,6 @@
 // Daily job fetch (GitHub Actions runs this; see .github/workflows/jobs.yml). Reads every source the job finder
 // knows (lib/jobfeed.js, lib/jobpresets.js), keeps internships in software, security, AI/ML and electrical
-// engineering, adds descriptions for California ones (for match scores), and writes the site's jobs.json.
+// engineering that undergrads can apply to, adds descriptions for California ones (for match scores), and writes the site's jobs.json.
 //
 //   deno run --allow-net --allow-read --allow-write --allow-env scripts/fetch-jobs.js [out.json]
 //
@@ -61,7 +61,8 @@ console.log('coverage', JSON.stringify(coverage));
 // boards first, so duplicates keep the version with a description
 const order = { company: 0, feed: 1, list: 2 };
 const keysSorted = Object.keys(jobsBySource).sort((a, b) => (order[(F.SOURCES[a.split(':')[0]] || {}).kind] ?? 3) - (order[(F.SOURCES[b.split(':')[0]] || {}).kind] ?? 3));
-let jobs = F.dedupe(keysSorted.flatMap(k => jobsBySource[k]));
+// the website is for undergrads: drop Master's / PhD-only listings (checked again below, once descriptions are in)
+let jobs = F.dedupe(keysSorted.flatMap(k => jobsBySource[k])).filter(F.forUndergrads);
 
 // keep firstSeen from the previous run (to mark new jobs) and descriptions we already fetched
 let prev = [];
@@ -77,6 +78,8 @@ const wd = need.filter(j => /myworkdayjobs\.com/.test(j.url)), other = need.filt
 const pool = async (list, n, gap) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const j = list[i++]; j.text = await F.fetchDetail(j, { fetch: fetchUA }); if (gap) await new Promise(r => setTimeout(r, gap)); } })); };
 await Promise.all([pool(other, 6, 0), pool(wd, 1, 400)]);
 
+jobs = jobs.filter(F.forUndergrads);
+
 const slim = jobs.map(j => {
   const o = { id: j.id, source: j.source, via: j.via, company: j.company, title: j.title, location: j.location, remote: j.remote, posted: j.posted, url: j.url, firstSeen: j.firstSeen };
   for (const f of ['department', 'salary', 'category', 'terms', 'sponsorship']) if (j[f]) o[f] = j[f];
@@ -89,4 +92,4 @@ const out = { coverage, generatedAt: now, tookSeconds: Math.round((Date.now() - 
 await Deno.mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true });
 await Deno.writeTextFile(OUT, JSON.stringify(out));
 const la = slim.filter(j => F.REGIONS.la.test(j.location)).length;
-console.log(`wrote ${OUT}: ${slim.length} internships (${la} in the LA area) from ${out.sources} sources, ${out.errors} errors, ${out.tookSeconds}s`);
+console.log(`wrote ${OUT}: ${slim.length} undergrad internships (${la} in the LA area) from ${out.sources} sources, ${out.errors} errors, ${out.tookSeconds}s`);

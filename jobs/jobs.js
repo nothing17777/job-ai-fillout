@@ -3,6 +3,7 @@
  *    keeps data in chrome.storage, saves jobs to the tracker, and the extension fills the applications;
  *  - as a website (web/server.js serves this same page): fetches through the site's /proxy, keeps data in IndexedDB;
  *  - as a static site (GitHub Pages): reads jobs.json, which a GitHub Action rebuilds every day (scripts/fetch-jobs.js).
+ * The website is for undergrads only: it always shows internships, without the Master's / PhD-only ones.
  * The readers themselves are in lib/jobfeed.js; the company list is lib/jobpresets.js. */
 (function () {
   'use strict';
@@ -10,6 +11,7 @@
   const IS_EXT = typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id) && location.protocol === 'chrome-extension:';
   let STATIC = false; // GitHub Pages: listings come from the daily jobs.json
   document.body.classList.add(IS_EXT ? 'ext' : 'web');
+  if (!IS_EXT) document.title = 'Undergrad internships · Job AI Fillout';
   const $ = id => document.getElementById(id);
   const h = JAA.page.h;
   const PAGE = 50;
@@ -53,6 +55,7 @@
   let busy = false;
 
   const deep = (a, b) => { const o = Object.assign({}, a); for (const k in b) o[k] = b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) ? deep(a[k] || {}, b[k]) : b[k]; return o; };
+  const internOnly = () => !IS_EXT || S.filters.internOnly;
   let saveT = 0;
   const saveSettings = () => { clearTimeout(saveT); saveT = setTimeout(() => store.set('jobFinder', S), 250); };
   let cacheT = 0;
@@ -91,7 +94,7 @@
     const live = new Set(all.map(F.sourceKey));
     for (const k of Object.keys(C.bySource)) if (!live.has(k)) { delete C.bySource[k]; delete C.status[k]; }
     C.prevCheck = C.lastCheck || ''; C.lastCheck = new Date().toISOString();
-    const ctx = { fetch: doFetch, query: S.filters.internOnly ? 'intern' : (F.terms(S.filters.keywords)[0] || ''), location: '', keys: S.keys, concurrency: IS_EXT ? 8 : 6 };
+    const ctx = { fetch: doFetch, query: internOnly() ? 'intern' : (F.terms(S.filters.keywords)[0] || ''), location: '', keys: S.keys, concurrency: IS_EXT ? 8 : 6 };
     let done = 0, workday429 = 0; // retries used
     const tick = () => { $('bar').firstElementChild.style.width = (100 * done / Math.max(1, todo.length)) + '%'; setStatus(`Checked ${done} of ${todo.length} sources${all.length > todo.length ? ` (${all.length - todo.length} checked recently, kept)` : ''} · ${countJobs().toLocaleString()} listings`); };
     tick();
@@ -119,6 +122,7 @@
     const order = ['company', 'feed', 'list']; // boards first so dedupe keeps the version with a description
     const keys = Object.keys(C.bySource).sort((a, b) => order.indexOf((F.SOURCES[a.split(':')[0]] || {}).kind) - order.indexOf((F.SOURCES[b.split(':')[0]] || {}).kind));
     ALL = F.dedupe(keys.flatMap(k => C.bySource[k].map(j => Object.assign({}, j))));
+    if (!IS_EXT) ALL = ALL.filter(F.forUndergrads);
     // a job keeps the LA flag of the preset company it came from, or gets it from its location
     ALL.forEach(j => { j.inLA = F.REGIONS.la.test(j.location); });
   }
@@ -130,7 +134,7 @@
   function compute() {
     const f = S.filters;
     const hidden = new Set(S.hidden);
-    VIEW = F.filterJobs(ALL, { scope: { internOnly: f.internOnly, fields: f.fields }, keywords: f.keywords, exclude: f.exclude, location: f.location, maxAgeDays: +f.maxAgeDays, newSince: f.onlyNew ? C.prevCheck : '' })
+    VIEW = F.filterJobs(ALL, { scope: { internOnly: internOnly(), fields: f.fields }, keywords: f.keywords, exclude: f.exclude, location: f.location, maxAgeDays: +f.maxAgeDays, newSince: f.onlyNew ? C.prevCheck : '' })
       .filter(j => f.showHidden || !hidden.has(j.id))
       .filter(j => !f.hideTracked || !(trackedRow(j) || S.saved.some(s => s.id === j.id)));
     const sc = j => { const s = scores.get(j.id); return s ? s.score : -1; };
@@ -153,7 +157,7 @@
     }
     // then fetch descriptions for the jobs on screen that came without one
     const need = STATIC ? [] : VIEW.slice(0, shown).filter(j => !j.text && !j.noText).slice(0, 40);
-    let got = 0;
+    let got = 0, dropped = false;
     $('scoring').textContent = need.length ? `Reading ${need.length} job descriptions…` : '';
     const pool = Array.from({ length: 4 }, async () => {
       while (need.length && run === scoreRun) {
@@ -162,12 +166,15 @@
         const src = (C.bySource[j.id.split(':').slice(0, -1).join(':')] || []).find(x => x.id === j.id);
         if (text) { j.text = text; if (src) src.text = text; scores.set(j.id, M.analyze(text, resumeText, { title: j.title, company: j.company })); got++; }
         else { j.noText = true; }
+        if (!IS_EXT && !F.forUndergrads(j)) { dropped = true; continue; } // the description says grad students only
         updateRow(j);
       }
     });
     await Promise.all(pool);
     if (got) saveCache();
-    if (run === scoreRun) $('scoring').textContent = '';
+    if (run !== scoreRun) return;
+    $('scoring').textContent = '';
+    if (dropped) { ALL = ALL.filter(F.forUndergrads); render(); }
   }
 
   /* ---------- rendering ---------- */
@@ -394,7 +401,7 @@
       rebuild(); render(); renderSources();
       const cov = Object.values(d.coverage || {});
       const covTxt = cov.length ? ` Overlap check: ${cov.map(c => `${c.percent}% of ${c.label}' California internships were also found by the other sources`).join('; ')}.` : '';
-      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${d.jobs.length.toLocaleString()} internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.` + covTxt);
+      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${ALL.length.toLocaleString()} undergrad internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.` + covTxt);
     } catch (e) { setStatus('Could not load today\'s jobs: ' + e.message, true); }
     $('refresh').disabled = false;
   }

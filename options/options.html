@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Job AI Fillout · Profile & settings</title><link rel="stylesheet" href="options.css"><link rel="stylesheet" href="../lib/exp-editor.css"><link rel="stylesheet" href="../lib/activation.css"></head>
+<body>
+<nav id="side" aria-label="Settings">
+  <span class="brand"><img src="../icons/icon48.png" width="30" height="30" alt=""><span><strong>Job AI Fillout</strong><span id="ver" class="ver"></span></span></span>
+  <div class="links">
+    <b>You</b><a href="#profile">Profile</a><a href="#resume">Resume</a><a href="#bank">Answer bank</a><a href="#style">Writing style</a>
+    <b>Applications</b><a href="../jobs/jobs.html" target="_blank">Find internships</a><a href="#tracker">Tracker</a><a href="#library">Saved resumes</a><a href="#tailoring">Tailoring</a>
+    <b>Filling</b><a href="#ai">AI services</a><a href="#behaviour">Behaviour</a><a href="#fields">Fields to fill</a><a href="#sites">Sites</a>
+    <b>Data</b><a href="#backups">Backups</a><a href="#io">Import / export</a><a href="../onboarding/welcome.html" target="_blank">Open setup</a>
+  </div>
+  <div class="savebox"><span id="saved" class="muted" role="status"></span><button id="save" class="primary" type="button">Save changes</button></div>
+</nav>
+<main>
+  <div id="checklist" class="act act-options" hidden></div>
+  <section id="profile">
+    <div class="prof-layout">
+      <div class="prof-main">
+        <h2>Profile</h2>
+    <p class="muted"><a href="../onboarding/welcome.html#questions" target="_blank">Edit my "About you" answers</a>: address, work permission, background check, veteran status and more.</p>
+        <p class="priv-banner">Saved only in this browser.</p>
+        <nav class="prof-tabs" id="profTabs" role="tablist" aria-label="Profile sections">
+          <button type="button" class="on" role="tab" aria-selected="true" data-ptab="personal">Personal</button>
+          <button type="button" role="tab" aria-selected="false" data-ptab="education">Education</button>
+          <button type="button" role="tab" aria-selected="false" data-ptab="work">Work Experience</button>
+          <button type="button" role="tab" aria-selected="false" data-ptab="skills">Skills</button>
+          <button type="button" role="tab" aria-selected="false" data-ptab="eeo">Equal Employment</button>
+        </nav>
+        <div id="profileForm"></div>
+      </div>
+      <aside class="prof-side" id="profSide" aria-label="Profile status"></aside>
+    </div>
+  </section>
+
+  <section id="resume"><h2>Resume</h2>
+    <p class="muted">Your master resume: attached to resume/CV upload fields, used to fill your profile, and the starting point for tailored versions. PDF or Word (.docx). Word keeps your exact layout when tailoring.</p>
+    <div class="row"><span id="resumeInfo" class="muted">No resume saved.</span>
+      <button id="resumeRemove" type="button" class="secondary">Remove</button></div>
+    <label class="check"><input id="importAI" type="checkbox" checked> Let my AI read the details (jobs, education, skills). Off = only email, phone and links are read.</label>
+    <div id="importer" class="imp"></div>
+  </section>
+
+  <section id="tailoring"><h2>Tailoring</h2>
+    <p class="muted">Type <b>"tailor my resume for this job"</b> in the assistant chat on any job page. Your AI suggests rewording and reordering using only facts already in your resume; you approve each change.</p>
+    <div class="grid">
+      <label>Preferred resume format<select id="s_preferredResumeFormat"><option value="both">Both (PDF + Word)</option><option value="pdf">PDF</option><option value="docx">Word (.docx)</option></select></label>
+    </div>
+    <label class="check"><input id="s_attachTailored" type="checkbox"> Attach the tailored resume for a job automatically when I fill that application (PDF if the form only takes PDF)</label>
+    <h3>My tailoring rules</h3>
+    <p class="muted small">Given to the AI every time. Rules marked <span class="tagok">checked</span> are also verified automatically; <span class="tagai">AI</span> rules are followed by the model and worth a quick look.</p>
+    <ul id="ruleList" class="rules"></ul>
+    <div class="row"><input id="ruleNew" type="text" placeholder='e.g. Keep to 2 pages' style="flex:1"><button id="ruleAdd" type="button" class="secondary">+ Add rule</button></div>
+    <div class="row small" id="ruleExamples" style="margin-top:6px"></div>
+  </section>
+
+  <section id="library"><h2>Saved resumes</h2>
+    <p class="muted">Tailored resumes you created (newest first, last 60 kept). Linked to the matching job in your tracker.</p>
+    <table class="apps"><thead><tr><th>Created</th><th>Job</th><th>Changes</th><th>Files</th><th>Tracker</th><th></th></tr></thead><tbody id="libRows"></tbody></table>
+  </section>
+
+  <section id="style"><h2>Writing style</h2>
+    <p class="muted">Used only for long answers ("Why us?", "Tell us about…") so drafts sound like you. Paste a few paragraphs you wrote yourself (cover letters, emails, posts) and describe your tone. The local model copies the voice, not the content. The drafts also use your resume text and the job description from the page.</p>
+    <div id="styleForm" class="grid"></div>
+    <div class="grid"><label>Draft length<select id="s_draftLength"><option value="short">Short: 2–4 sentences (fastest)</option><option value="medium">Medium: 4–6 sentences</option><option value="long">Long: 6–9 sentences</option></select></label></div>
+  </section>
+
+  <section id="bank"><h2>Answer bank</h2>
+    <p class="muted">Reusable answers. Questions on a form are matched to these by similar wording before anything is sent to the AI (green, "from your saved answers"). Answers you type on job sites are learned here automatically when "Remember my answers" is on. <code>{company}</code> in a company-specific entry is replaced with the company you're applying to.</p>
+    <table class="bank"><thead><tr><th>Question</th><th>Answer</th><th>Source</th><th></th></tr></thead><tbody id="bankRows"></tbody></table>
+    <button id="bankAdd" type="button" class="secondary">+ Add answer</button>
+  </section>
+
+  <section id="fields"><h2>Fields to fill</h2>
+    <p class="muted">Untick anything you'd rather fill yourself. Turned-off fields are left empty and listed as "turned off" in the panel. Consent boxes are never ticked by the assistant, whatever you choose here.</p>
+    <p><button type="button" class="secondary" id="fieldsAll">Turn all on</button></p>
+    <div id="fieldTree" class="ftree"></div>
+  </section>
+
+  <section id="behaviour"><h2>Behaviour</h2>
+    <div class="grid">
+      <label>How it fills<select id="s_fillMode"><option value="auto">Automatic: fill everything when an application opens</option><option value="ask">Ask me: I press Fill and approve each AI answer</option></select></label>
+      <label>Email for applications (optional)<input id="s_applicationEmail" type="email" placeholder="Leave empty to use the email in your profile"></label>
+      <label>Open the assistant panel on job pages<select id="s_panelAuto"><option value="manual">Manually (click the button)</option><option value="auto">Automatically when an application form appears</option></select></label>
+    </div>
+    <label class="check"><input id="s_showMatch" type="checkbox"> Show the resume match card on job postings</label>
+    <label class="check"><input id="s_matchAI" type="checkbox"> Let my AI refine match keywords when I ask (Resume tab → Refine with AI)</label>
+    <label class="check"><input id="s_refineToolbar" type="checkbox"> Show the "Refine with AI" toolbar under long-answer boxes</label>
+    <label class="check"><input id="s_showFloatingButton" type="checkbox"> Show the floating "Fill application" button on Greenhouse / Lever / Ashby</label>
+    <label class="check"><input id="s_trackSubmissions" type="checkbox"> Track my submissions automatically (Submitted → Applied / Error - not sent)</label>
+    <label class="check"><input id="s_showBadge" type="checkbox"> Show the status badge on the toolbar icon</label>
+    <label class="check"><input id="s_autoFillSteps" type="checkbox"> Auto-fill next steps of multi-step applications (Workday, LinkedIn Easy Apply, "Step 2 of 5" forms) after I press Next myself</label>
+    <label class="check"><input id="s_warnOnSubmit" type="checkbox"> Warn me (without blocking) if I press Submit while fields still need me</label>
+    <label class="check"><input id="s_trackWithoutFill" type="checkbox"> Track applications I submit without using Fill</label>
+    <label class="check"><input id="s_whatsNew" type="checkbox"> Tell me what's new after an update</label>
+    <p style="margin-top:12px"><button type="button" class="secondary" id="tour">Take the practice tour</button> <span class="muted small">A 2-minute walkthrough on a fake application.</span></p>
+  </section>
+
+  <section id="ai"><h2>AI services</h2>
+    <div class="grid">
+      <label>Who answers<select id="s_aiEngine">
+        <option value="auto">API connections, then my AI chats, then local Llama (recommended)</option>
+        <option value="web">My AI chats only</option>
+        <option value="api">My API connections only</option>
+        <option value="ollama">Local Llama only (Ollama, fully private)</option>
+        <option value="chrome">Chrome built-in only</option>
+      </select></label>
+    </div>
+    <p id="aiStatus" class="muted" style="margin:8px 0"></p>
+    <h3 style="margin-top:20px">AI chats</h3>
+    <p class="muted">Tried from top to bottom. If one is signed out or out of messages, the next one is asked. Sign in on each site once, in this browser. A small window opens while they answer; leave it visible.</p>
+    <ul id="chatList" class="sites"></ul>
+    <p class="muted">Your resume facts, the job and the questions are sent to the chat. Your email and phone number are replaced with placeholders. Equal-opportunity answers and salary are never sent. Each request appears in that site's chat history and counts toward its limits. These sites may restrict automated use in their terms, so check them for your account; "Local Llama only" avoids that.</p>
+
+    <h3 style="margin-top:20px">API keys and local gateways <span class="muted small">(optional)</span></h3>
+    <p class="muted">Faster than the chats, and no chat window opens. Asked first when connected. Usage is billed or limited by that service. Keys stay in this browser, are sent only to that service, and are left out of backups and exports.</p>
+    <div id="apiList"></div>
+
+    <h3 style="margin-top:20px">Ollama settings</h3>
+    <div class="grid">
+      <label>Ollama URL<input id="s_ollamaUrl" type="url" placeholder="http://127.0.0.1:11434"></label>
+      <label>Model<input id="s_model" type="text" placeholder="qwen2.5:3b"></label>
+      <label>Timeout per AI batch (seconds)<input id="s_llmTimeoutSec" type="number" min="10" max="900"></label>
+      <label>First batch / model load timeout (seconds)<input id="s_llmFirstTimeoutSec" type="number" min="30" max="900"></label>
+      <label>Questions per AI batch<input id="s_llmBatchSize" type="number" min="1" max="10"></label>
+    </div>
+    <p class="muted">With 8 GB of memory, <code>qwen2.5:3b</code> is the fastest reliable choice; with 16 GB or more, <code>qwen2.5:7b</code> writes better. Reasoning models (qwen3.x, deepseek-r1) are asked not to "think", but are still slower. Need help connecting or downloading a model? <a href="../onboarding/welcome.html#ollama" target="_blank">Run setup again</a>.</p>
+    
+    <h3 style="margin-top:20px">General</h3>
+    <label class="check"><input id="s_useLLM" type="checkbox"> Send questions my profile can't answer to the local model</label>
+    <label class="check"><input id="s_useRewriter" type="checkbox"> Use Chrome Rewriter to polish longer answers (when available)</label>
+    <label class="check"><input id="s_warmUp" type="checkbox"> Pre-load the model when an application page opens (faster first answer)</label>
+    <label class="check"><input id="s_rememberAnswers" type="checkbox"> Remember my answers: save what I type in yellow/blue fields to the answer bank</label>
+    <label class="check"><input id="s_learnCompanySpecific" type="checkbox"> Also reuse company-specific answers ("Why {company}?") directly (off = only used as examples for the AI)</label>
+    <label class="check"><input id="s_overwriteExisting" type="checkbox"> Overwrite fields that already have a value</label>
+    <label class="check"><input id="s_chatHistory" type="checkbox"> Keep the assistant chat history for each job posting</label>
+    <p><button id="test" type="button" class="secondary">Test connection</button> <span id="testOut" class="muted"></span></p>
+    <div id="pullBox" class="row" hidden style="gap:8px;align-items:center;flex-wrap:wrap">
+      <button id="pullBtn" type="button" class="primary"></button>
+      <progress id="pullBar" max="100" value="0" hidden style="width:220px"></progress>
+      <span id="pullTxt" class="muted" role="status" aria-live="polite"></span>
+      <button id="pullCancel" type="button" class="secondary" hidden>Cancel</button>
+    </div>
+  </section>
+
+  <section id="sites"><h2>Sites</h2>
+    <p class="muted">Fill works on most job application forms: open the application and press <b>Fill</b> in the toolbar button. On the sites below, the Fill button also appears by itself when a page looks like an application.</p>
+    <h3 class="sites-h">Allowed by you</h3>
+    <ul id="sitesUser" class="sites"></ul>
+    <p id="sitesEmpty" class="muted">None yet. To add a site, open a job application there, click the toolbar button and choose <b>Allow on this site</b>.</p>
+    <h3 class="sites-h">Built in</h3>
+    <ul id="sitesBuiltIn" class="sites sites-ro"></ul>
+  </section>
+  <section id="backups"><h2>Backups</h2>
+    <p class="muted">Your profile, answer bank, settings and tracker are snapshotted automatically (on updates, browser start, and at most every 30 minutes while they change). The last 5 snapshots are kept inside the extension. For safety outside the browser, save a backup file now and then. <b>Never click "Remove" on the extension in chrome://extensions</b>: that deletes all of its data, including these snapshots.</p>
+    <label class="check"><input id="s_autoBackup" type="checkbox"> Automatic snapshots (last 5)</label>
+    <p><button id="backupFile" type="button" class="primary">Back up to a file</button>
+      <label class="secondary btnlike">Restore from a file<input id="restoreFile" type="file" accept=".json,application/json" hidden></label>
+      <button id="backupNow" type="button" class="secondary">Snapshot now</button> <span id="backupOut" class="muted"></span></p>
+    <table class="apps"><thead><tr><th>Snapshot</th><th>Reason</th><th>Version</th><th>Contents</th><th></th></tr></thead><tbody id="backupRows"></tbody></table>
+  </section>
+
+  <section id="io"><h2>Import / export</h2>
+    <p><button id="export" type="button" class="secondary">Export profile JSON</button>
+      <label class="check inline"><input id="exportResume" type="checkbox"> include resume file</label></p>
+    <p><label class="secondary btnlike">Import profile JSON<input id="import" type="file" accept=".json,application/json" hidden></label>
+      <span class="muted">Replaces the profile and answer bank with the file's contents (resume and settings too, if present).</span></p>
+  </section>
+
+  <section id="tracker"><h2>Application tracker</h2>
+    <p class="muted">Logged when you fill an application and when you submit one yourself. <b>Submitted</b> = you pressed Submit, waiting for the site's confirmation · <b>Applied</b> = confirmation seen · <b>Error - not sent</b> = the form showed an error after Submit. Change the status by hand any time (Interview, Offer, … are never overwritten automatically).</p>
+    <p class="trk-tools"><input id="appSearch" type="search" placeholder="Search company, title, notes…"> <select id="appStage"><option value="">All stages</option></select> <label class="check" style="display:inline-flex"><input id="appSaved" type="checkbox"> Saved jobs only</label> <label class="check" style="display:inline-flex"><input id="appDue" type="checkbox"> Reminders due</label>
+      <span class="spacer"></span><button id="csv" type="button" class="secondary">Export CSV</button> <button id="clearApps" type="button" class="danger">Clear all</button></p>
+    <div class="muted small" id="appCount"></div>
+    <table class="apps"><thead><tr><th></th><th>Job</th><th>Stage</th><th>Notes &amp; reminder</th><th>Submission</th><th></th></tr></thead><tbody id="appRows"></tbody></table>
+  </section>
+</main>
+<footer class="about">Job AI Fillout <span id="footVer"></span> · Free and open source</footer>
+<script src="../lib/defaults.js"></script>
+<script src="../lib/webchat.js"></script>
+<script src="../lib/pageutil.js"></script>
+<script src="../lib/resume.js"></script>
+<script src="../lib/extract.js"></script>
+<script src="../lib/tailor.js"></script>
+<script src="../lib/exp-editor.js"></script>
+<script src="../lib/importer.js"></script>
+<script src="../lib/activation.js"></script>
+<script src="../lib/api-ui.js"></script>
+<script src="options.js"></script>
+</body></html>

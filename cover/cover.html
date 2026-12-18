@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cover letter · Job AI Fillout</title>
+<link rel="stylesheet" href="../lib/pages.css">
+<style>
+  #letter{min-height:340px;font:14px/1.55 Georgia,"Times New Roman",serif;padding:14px}
+  .chk{display:flex;gap:8px;align-items:flex-start;margin:4px 0;font-size:13px}
+  .field{display:inline-block;background:#eff4ff;color:#1e3a8a;border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
+  .priv-pill{display:inline-flex;align-items:center;gap:6px;background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;border-radius:99px;padding:4px 10px;font-size:11.5px;font-weight:600}
+  .studio{display:none;grid-template-columns:minmax(0,1.2fr) minmax(280px,0.9fr);gap:14px;align-items:stretch}
+  .studio.on{display:grid}
+  .preview-pane{background:#f1f5f9;border:1px solid #e2e8f0;border-radius:14px;padding:14px;min-height:420px;display:flex;flex-direction:column}
+  .preview-pane .sheet{flex:1;background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:16px;box-shadow:0 4px 16px rgba(15,23,42,.06)}
+  .ai-pane{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}
+  .ai-tabs{display:grid;grid-template-columns:1fr 1fr;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}
+  .ai-tabs button{border:0;background:#f8fafc;padding:9px;font-family:inherit;font-weight:700;font-size:12.5px;line-height:1;cursor:pointer;color:#64748b}
+  .ai-tabs button.on{background:#fff;color:#0f172a;box-shadow:inset 0 -2px 0 #1d4ed8}
+  .chips{display:flex;flex-direction:column;gap:8px}
+  .chips button{text-align:left;border:1px solid #e2e8f0;border-radius:12px;background:#fff;padding:10px 12px;font-family:inherit;font-weight:600;font-size:12.5px;line-height:1.35;cursor:pointer;color:#0f172a}
+  .chips button:hover{border-color:#93b0f5;background:#eff4ff;color:#1e3a8a}
+  .chips button[disabled]{opacity:.55;cursor:progress}
+  .ai-msg{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:13px;color:#334155}
+  .studio-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  .studio-foot .grow{flex:1}
+  @media (max-width:900px){.studio.on{grid-template-columns:1fr}}
+</style></head>
+<body>
+<div class="top"><img src="../icons/icon48.png" width="30" height="30" alt=""><strong>Generate your cover letter</strong><span class="ver" id="ver"></span><span class="sp"></span><span class="priv-pill">Uses your own AI</span>&nbsp;&nbsp;<a href="../options/options.html#style" target="_blank">Writing style</a></div>
+<main>
+  <section class="card" id="jobCard">
+    <h2 id="jobTitle">Loading…</h2>
+    <div class="muted" id="jobMeta"></div>
+    <div style="margin-top:6px" id="fieldInfo"></div>
+    <details style="margin-top:8px"><summary class="muted">Job description used (<span id="jdLen">0</span> characters): check or paste it if it's missing</summary>
+      <textarea id="jd" rows="8" style="margin-top:6px"></textarea></details>
+  </section>
+
+  <section class="card" id="setupCard">
+    <div id="resumeInfo" class="muted">Loading…</div>
+    <div id="styleInfo" class="muted small" style="margin-top:4px"></div>
+    <div class="row" style="margin-top:10px"><label class="row small">Length:
+      <select id="length" style="width:auto"><option value="short">Short (~180 words)</option><option value="standard" selected>Standard (~280 words)</option><option value="long">Long (~380 words)</option></select></label>
+      <input type="text" id="extra" class="grow" placeholder="Anything to stress? (optional), e.g. Mention why I like their product"></div>
+    <p class="row" style="margin-top:14px"><button class="primary big" id="write" type="button">Write my cover letter</button><span id="status" class="muted"></span></p>
+    <p class="muted small">Written by your AI from your resume and this job. Every name, tool and number is checked against your resume: anything new is blocked until you fix it.</p>
+  </section>
+
+  <section class="card hidden" id="draftCard">
+    <div class="row"><h2 class="grow" style="margin:0">Your cover letter</h2><span class="muted small" id="words"></span></div>
+
+    <div class="studio on" id="studio">
+      <div class="preview-pane">
+        <div class="row" style="margin-bottom:8px"><span class="muted small">Preview</span><span class="grow"></span>
+          <button class="ghost" id="editToggle" type="button">Edit</button></div>
+        <div class="sheet"><textarea id="letter" spellcheck="true"></textarea></div>
+      </div>
+      <div class="ai-pane">
+        <div class="ai-tabs" role="tablist">
+          <button type="button" class="on" id="tabRewrite" data-tab="rewrite">AI rewrite</button>
+          <button type="button" id="tabEditor" data-tab="editor">Checks</button>
+        </div>
+        <div id="rewritePane">
+          <div class="ai-msg" id="aiMsg">Your cover letter is ready. Want to tweak the tone, length, or any details? Pick a rewrite or type your own note.</div>
+          <div class="chips" id="rewriteChips">
+            <button type="button" data-rewrite="Make the tone more confident and professional.">Make the tone more confident and professional</button>
+            <button type="button" data-rewrite="Improve the opening paragraph so it hooks the reader with a concrete achievement.">Improve the opening paragraph</button>
+            <button type="button" data-rewrite="Make this more tailored to the job description and the company's needs.">Make this more tailored to the job</button>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <input type="text" id="tweak" class="grow" placeholder="Tell me how you'd like to tweak your cover letter…">
+            <button class="primary" id="tweakGo" type="button">Rewrite</button>
+          </div>
+        </div>
+        <div id="checksPane" class="hidden">
+          <div id="checks"></div>
+          <div class="row" style="margin-top:10px">
+            <button class="ghost" id="recheck" type="button">Check again</button>
+            <button class="ghost" id="regen" type="button">Write another version</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="studio-foot">
+      <button class="ghost" id="downloadHint" type="button">Download after approve →</button>
+      <span class="grow"></span>
+      <button class="primary big" id="approve" type="button">Approve &amp; use this letter</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="useCard">
+    <h2 style="margin-top:0">Use it</h2>
+    <div class="row"><button class="primary" id="fillText" type="button">Put it in the application's text box</button><button class="ghost" id="copy" type="button">Copy text</button><span id="fillOut" class="muted"></span></div>
+    <div class="row" style="margin-top:12px"><label class="row small">File:
+      <select id="format" style="width:auto"><option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="both">PDF + Word</option></select></label>
+      <button class="ghost" id="makeFiles" type="button">Create the file</button></div>
+    <div class="files" id="files" style="margin:10px 0"></div>
+    <div class="row"><button class="primary" id="attach" type="button" disabled>Attach to the application</button><span id="attachOut" class="muted"></span></div>
+    <p class="muted small">Saved on this computer and linked to this job in your tracker. Nothing is submitted: you review the application and press Submit yourself.</p>
+  </section>
+</main>
+<script src="../lib/defaults.js"></script>
+<script src="../lib/pageutil.js"></script>
+<script src="../lib/tailor.js"></script>
+<script src="../lib/cover.js"></script>
+<script src="../lib/match.js"></script>
+<script src="cover.js"></script>
+</body></html>

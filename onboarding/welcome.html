@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set up Job AI Fillout</title>
+<link rel="stylesheet" href="../lib/pages.css"><link rel="stylesheet" href="welcome.css"><link rel="stylesheet" href="../lib/exp-editor.css"><link rel="stylesheet" href="../lib/activation.css"></head>
+<body>
+<div class="top"><img src="../icons/icon48.png" width="30" height="30" alt=""><strong>Job AI Fillout</strong><span class="ver" id="ver"></span><span class="sp"></span><a href="../options/options.html" target="_blank">Settings</a></div>
+<main>
+  <ol class="steps" id="steps"></ol>
+
+  <section class="card step" data-step="ollama">
+    <h1>First, sign in to at least 3 AI services</h1>
+    <p>They read your resume and write your answers. With three, there is always another one to ask if one is out of messages or gets something wrong. Use your own accounts, in this browser; your passwords stay with each site.</p>
+    <div class="meter" id="aiMeter" aria-hidden="true"><i></i><i></i><i></i></div>
+    <p id="aiCount" class="q-status wait" role="status">Checking which ones you're signed in to…</p>
+    <div id="logins"></div>
+    <details class="fold"><summary>Or connect an API key or a local gateway (OpenAI, OpenRouter, OmniRoute and more). Each counts as one</summary>
+      <p class="muted">Faster, and no chat window opens. Keys stay in this browser and are sent only to that service.</p>
+      <div id="apis"></div></details>
+        <details class="fold"><summary>Backup: a local Llama model (optional)</summary>
+    <p class="muted">Used when no chat can answer. It runs on your computer with Ollama, a free app.</p>
+    <p class="muted small" id="sysLine">Detected: <span id="osName"></span><span id="ramTxt"></span>. You won't need a terminal.</p>
+    <div id="chromeAiBox" class="status hidden" style="margin-bottom:10px"><span class="dot ok"></span><span>Chrome's built-in AI is available on this computer. You can use it and skip the app install.</span></div>
+    <div id="ollamaStatus" class="status"><span class="dot wait"></span><span class="txt">Looking for Ollama on this computer…</span></div>
+    <div id="installBox" class="hidden">
+      <p style="margin:16px 0"><a id="dlBtn" class="btn primary big" href="https://ollama.com/download" target="_blank" rel="noopener">⬇ Download Ollama</a> <span class="muted small" id="dlNote"></span></p>
+      <div class="illus" id="illus"></div>
+      <p class="muted small">Keep this page open. It notices automatically when Ollama is running (it checks every 2 seconds).</p>
+    </div>
+    <div id="originBox" class="hidden card" style="background:#fff7ed;border-color:#fed7aa">
+      <h3 style="margin-top:0">Ollama is running but refuses the connection</h3>
+      <p>This is fixed automatically on most computers. Try the automatic fix first:</p>
+      <p><button class="primary" id="fixOrigin" type="button">Try the automatic fix</button> <span id="fixOut" class="muted"></span></p>
+      <details><summary>Still not working? One-time manual fix</summary><div id="manualFix"></div></details>
+    </div>
+    <p><button class="secondary hidden" id="pickModel" type="button">Choose a model</button></p>
+    </details>
+    <p class="row" style="margin-top:16px"><span class="grow"></span><button class="primary" id="aiNext" type="button" disabled>Continue →</button></p>
+  </section>
+
+  <section class="card step" data-step="model">
+    <h2>Download an AI model</h2>
+    <p class="muted" id="ramAdvice">Picking the best model for your computer…</p>
+    <div id="modelCards" class="grid"></div>
+    <div id="pullBox" class="hidden" style="margin-top:14px">
+      <div class="row"><b id="pullTitle">Downloading…</b><span class="grow"></span><span id="pullPct" class="muted">0%</span></div>
+      <div class="bar" style="margin:8px 0"><i id="pullBar"></i></div>
+      <div class="row"><span id="pullTxt" class="muted small"></span><span class="grow"></span><button class="ghost" id="pullCancel" type="button">Cancel</button></div>
+    </div>
+    <p id="modelMsg" class="muted"></p>
+    <p class="row" style="margin-top:16px"><button class="secondary" data-back>← Back</button><span class="grow"></span><button class="primary" id="modelNext" data-next disabled>Continue →</button></p>
+  </section>
+
+  <section class="step" data-step="welcome">
+    <div class="hero card">
+      <div class="hero-main">
+        <h1>Now add your resume</h1>
+        <p class="lede">Your AI reads it and sorts your jobs, projects, schools and skills. You check the result before it is saved.</p>
+        <div id="importStart">
+          <button class="primary big" id="importBtn" type="button">Import your resume</button>
+          <p class="muted small" style="margin:10px 0 0">PDF or Word. Your email, phone number and street address are left out of what the AI sees. <a href="#" id="demoLink">No resume handy? Try the sample form with a made-up person</a></p>
+        </div>
+        <div id="importDone" class="hidden">
+          <div class="status"><span class="dot ok"></span><span id="importDoneTxt">Your profile is saved.</span></div>
+          <p class="row" style="margin-top:14px"><button class="primary big" type="button" data-next>Continue →</button><a class="btn secondary" id="practiceBtn" href="../practice/practice.html" target="_blank">Try it on a sample form</a></p>
+          <p class="muted small">The sample form is a practice page inside the extension. Press Fill there and watch it work; nothing is ever submitted.</p>
+        </div>
+      </div>
+      <aside class="hero-side"><div id="checklist"></div><p class="muted small side-note">Private by design: no account, no tracking, no analytics. Everything is stored in this browser.</p></aside>
+    </div>
+    <div class="card hidden" id="importCard">
+      <div id="importer"></div>
+    </div>
+    <p class="row skiprow"><button class="secondary" type="button" id="toAi">← Back</button><span class="grow"></span><button class="ghost" type="button" data-next id="skipResume">Skip for now →</button></p>
+  </section>
+
+  <section class="card step" data-step="questions">
+    <h2>About you</h2>
+    <p class="muted">We filled in what your resume says. Check it and answer the rest: these are the things a resume doesn't cover, and they are never guessed. Saved as you go. * = needed before the first fill.</p>
+    <div id="qa"></div>
+    <p class="row" style="margin-top:16px"><button class="secondary" data-back>← Back</button><span class="grow"></span><button class="primary" id="qNext" type="button">Done →</button></p>
+  </section>
+
+  <section class="card step" data-step="ready">
+    <h1>You're ready</h1>
+    <div id="summary"></div>
+    <h3>How to use it</h3>
+    <ol>
+      <li>Open a job application (Greenhouse, Lever, Ashby, Workday or LinkedIn Easy Apply).</li>
+      <li>Click the blue <b>Fill application</b> button (bottom right), or the toolbar icon.</li>
+      <li>Answer what's left in the chat, review, and press the site's <b>Submit</b> button yourself. The assistant never presses it.</li>
+    </ol>
+    <p class="row"><a class="btn primary big" id="tourBtn" href="../practice/practice.html?tour=1" target="_blank">Take the 2-minute tour</a><a class="btn secondary" id="practice" href="../practice/practice.html" target="_blank">Practice with my own profile</a><a class="btn secondary" href="../options/options.html" target="_blank">Open settings</a></p>
+    <div id="checklistReady" style="margin:24px 0 16px"></div>
+    <p class="muted small">Tip: in the chat, type <b>tailor my resume for this job</b> to get a version of your resume matched to the posting.</p>
+  </section>
+</main>
+<script src="../lib/defaults.js"></script>
+<script src="../lib/pageutil.js"></script>
+<script src="../lib/activation.js"></script>
+<script src="../lib/resume.js"></script>
+<script src="../lib/extract.js"></script>
+<script src="../lib/exp-editor.js"></script>
+<script src="../lib/importer.js"></script>
+<script src="../lib/questions.js"></script>
+<script src="../lib/api-ui.js"></script>
+<script src="../lib/logins.js"></script>
+<script src="welcome.js"></script>
+</body></html>

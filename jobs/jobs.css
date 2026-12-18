@@ -1,0 +1,54 @@
+main.wide{max-width:1000px}
+.card{padding:22px 26px}
+body.web .ext-only,body.ext .web-only{display:none!important}
+.intro h2{margin-bottom:2px}.intro .row{align-items:center}
+.refresh{flex:none}
+#bar{margin-top:14px}#status{margin:8px 0 0;min-height:1em}
+.lbl{font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:.04em;margin-right:4px}
+.chips-row{gap:8px;margin-bottom:14px}
+.tog{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}
+.tog.chip{background:#f1f5f9;color:#334155;padding:7px 12px}
+.tog.chip:has(input:checked){background:#dbe6ff;color:#1e3a8a}
+.tog.chip input{margin:0}
+.tog.sub{margin-left:24px;display:flex;margin-top:4px}
+.filters .grid{grid-template-columns:repeat(auto-fill,minmax(175px,1fr))}
+.checks{margin-top:12px;gap:18px}
+#sourcesCard summary{cursor:pointer;display:flex;align-items:baseline;gap:12px;list-style:none}
+#sourcesCard summary::-webkit-details-marker{display:none}
+#sourcesCard summary h2{margin:0}
+#sourcesCard summary::before{content:"▸";color:var(--muted)}#sourcesCard[open] summary::before{content:"▾"}
+#sourcesCard h3{margin:18px 0 6px;font-size:13px;color:#475569;text-transform:uppercase;letter-spacing:.04em}
+.feeds{display:flex;flex-wrap:wrap;gap:6px 18px;margin:6px 0}
+.feeds .note{color:var(--muted);font-size:12px}
+#addForm{margin-top:10px}
+.srcs{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+.src{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--soft);border-radius:99px;padding:4px 4px 4px 11px;font-size:13px}
+.src .n{color:var(--muted);font-size:12px}
+.src.err{border-color:#fecaca;background:#fef2f2}.src.err .n{color:var(--bad)}
+.src button{border:0;background:none;padding:2px 7px;font-size:15px;color:var(--muted);border-radius:99px}
+.src button:hover{background:#e2e8f0;color:var(--ink)}
+#addMsg{min-height:1em;margin:6px 0 0}#addMsg.bad{color:var(--bad)}
+.srcstatus{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--soft);line-height:1.7}
+.srcstatus .bad{color:var(--bad)}
+.keys{margin-top:8px;align-items:flex-end}
+.listhead{margin:18px 4px 6px}
+.center{justify-content:center;text-align:center}
+.jobs{list-style:none;margin:0;padding:0}
+.jobs li{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:8px 0}
+.jobs li.hid{opacity:.55}
+.score{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;text-align:center;font-weight:800;font-size:17px;line-height:1;background:#f1f5f9;color:#64748b}
+.score small{display:block;font-size:9.5px;font-weight:600;margin-top:3px;letter-spacing:.02em}
+.score.ok{background:#dcfce7;color:#166534}.score.warn{background:#fef3c7;color:#92400e}.score.bad{background:#fee2e2;color:#991b1b}
+.jt{font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}.jt:hover{color:var(--brand);text-decoration:underline}
+.meta{font-size:13px;color:#475569;margin-top:2px}
+.meta .loc{display:inline-block;max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.meta2{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.pill.la{background:#ede9fe;color:#5b21b6}.pill.new{background:#dbeafe;color:#1e40af;font-weight:700}
+.kws{font-size:12px;color:var(--muted);margin-top:6px}.kws b{color:#166534;font-weight:600}
+.acts{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:118px}
+.acts button,.acts a{font-size:13px;padding:8px 12px;justify-content:center}
+.acts .ghost{padding:4px 6px;font-size:12px}
+@media (max-width:700px){.jobs li{grid-template-columns:48px 1fr}.acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.intro .row{flex-direction:column;align-items:stretch}}
+
+/* static site (GitHub Pages): sources are fixed by the daily run */
+body.static #sourcesCard .feeds,body.static #sourcesCard .tog,body.static #addForm,body.static #addMsg,body.static #sources,body.static #adzunaKeys,body.static #sourcesCard h3:not(:nth-last-of-type(1)){display:none!important}

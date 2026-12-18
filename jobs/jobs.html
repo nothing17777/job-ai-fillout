@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Find internships · Job AI Fillout</title>
+<link rel="stylesheet" href="../lib/pages.css">
+<link rel="stylesheet" href="jobs.css">
+</head>
+<body>
+<div class="top"><img src="../icons/icon48.png" width="30" height="30" alt=""><strong>Find internships</strong><span class="sp"></span><span class="ext-only"><a href="../options/options.html#tracker" target="_blank">Tracker</a>&nbsp;&nbsp;<a href="../options/options.html#resume" target="_blank">Resume</a></span><span class="web-only"><a href="#" id="getExt">Get the extension to auto-fill applications</a></span></div>
+<main class="wide">
+  <section class="card intro">
+    <div class="row">
+      <div class="grow">
+        <h2>Internships in software, security, AI and electrical engineering</h2>
+        <p class="muted small" id="summary">Checks internship lists, hundreds of company job boards and open job feeds, then puts Los Angeles first.</p>
+      </div>
+      <div class="refresh"><button id="refresh" class="primary big" type="button">Check for jobs</button></div>
+    </div>
+    <div class="bar" id="bar" hidden><i></i></div>
+    <p id="status" class="muted small" role="status"></p>
+  </section>
+
+  <section class="card filters">
+    <div class="row chips-row" role="group" aria-label="Fields">
+      <span class="lbl">Fields</span>
+      <label class="tog chip"><input type="checkbox" data-field="swe"> Software</label>
+      <label class="tog chip"><input type="checkbox" data-field="security"> Cybersecurity</label>
+      <label class="tog chip"><input type="checkbox" data-field="aiml"> AI / ML / data</label>
+      <label class="tog chip"><input type="checkbox" data-field="ee"> Electrical / hardware</label>
+      <label class="tog"><input id="fIntern" type="checkbox"> Internships only</label>
+    </div>
+    <div class="grid">
+      <label class="f">Location (first one ranks highest)<input id="fLocation" type="text" placeholder="los angeles, remote"></label>
+      <label class="f">Title or company has<input id="fKeywords" type="text" placeholder="backend, robotics, nvidia"></label>
+      <label class="f">Title doesn't have<input id="fExclude" type="text" placeholder="phd, masters"></label>
+      <label class="f">Posted<select id="fAge"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option></select></label>
+      <label class="f">Then sort by<select id="fSort"><option value="match">Best match to my resume</option><option value="new">Newest</option><option value="company">Company</option></select></label>
+    </div>
+    <div class="row checks">
+      <label class="tog"><input id="fNew" type="checkbox"> New since last check</label>
+      <label class="tog"><input id="fHideTracked" type="checkbox"> Hide jobs I saved or applied to</label>
+      <label class="tog"><input id="fShowHidden" type="checkbox"> Show jobs I hid</label>
+    </div>
+  </section>
+
+  <div class="row listhead"><strong id="count"></strong><span class="grow"></span><span id="scoring" class="muted small"></span></div>
+  <ol id="list" class="jobs"></ol>
+  <div class="row center"><button id="more" class="secondary" type="button" hidden>Show more</button></div>
+  <p id="empty" class="muted center" hidden></p>
+
+  <details class="card" id="sourcesCard">
+    <summary><h2>Where it looks</h2><span class="muted small" id="srcSummary"></span></summary>
+    <h3>Internship lists</h3>
+    <div class="feeds" data-kind="list"></div>
+    <h3>Companies</h3>
+    <label class="tog"><input id="usePreset" type="checkbox"> Popular California companies (<span id="presetN"></span> job boards)</label>
+    <label class="tog sub"><input id="presetLA" type="checkbox"> Only ones with Los Angeles-area jobs (<span id="presetLAN"></span>)</label>
+    <div class="feeds" data-kind="company"></div>
+    <form id="addForm" class="row">
+      <input id="addInput" type="text" class="grow" placeholder="Any company's careers page, e.g. https://www.riotgames.com/en/work-with-us" aria-label="Careers page link" autocomplete="off">
+      <button class="secondary" type="submit">Add company</button>
+    </form>
+    <p id="addMsg" class="small" role="status"></p>
+    <div id="sources" class="srcs"></div>
+    <h3>Job feeds</h3>
+    <div class="feeds" data-kind="feed"></div>
+    <div class="row keys" id="adzunaKeys" hidden>
+      <label class="f grow">Adzuna app id<input id="adzunaId" type="text" autocomplete="off"></label>
+      <label class="f grow">Adzuna app key<input id="adzunaKey" type="text" autocomplete="off"></label>
+      <a class="small" href="https://developer.adzuna.com/" target="_blank" rel="noopener">Get a free key</a>
+    </div>
+    <h3>Last check</h3>
+    <div id="srcStatus" class="srcstatus muted small"></div>
+    <p class="muted small">Not read: LinkedIn, Indeed and Handshake (their terms forbid automated reading), and sites that block automated requests (Meta, Tesla). Their internships usually still show up through the internship lists.</p>
+  </details>
+
+  <section class="card web-only" id="resumeCard">
+    <h2>Your resume</h2>
+    <p class="muted small">Paste it to rank jobs by how well they match. It stays in this browser.</p>
+    <textarea id="resumeText" rows="6" placeholder="Paste your resume text"></textarea>
+  </section>
+
+  <p id="credit" class="muted small center"></p>
+</main>
+<script src="../lib/defaults.js"></script>
+<script src="../lib/pageutil.js"></script>
+<script src="../lib/match.js"></script>
+<script src="../lib/jobfeed.js"></script>
+<script src="../lib/jobpresets.js"></script>
+<script src="jobs.js"></script>
+</body></html>

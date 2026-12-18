@@ -1,0 +1,60 @@
+# Fetches internships every day and publishes the job finder on GitHub Pages.
+# Site: https://<owner>.github.io/<repo>/   Run it now: Actions → "Daily jobs" → Run workflow.
+# Optional repo secrets ADZUNA_APP_ID / ADZUNA_APP_KEY (free at developer.adzuna.com) add Adzuna's listings.
+name: Daily jobs
+
+on:
+  schedule:
+    - cron: "0 13 * * *"   # every day, 13:00 UTC (5 or 6 am in Los Angeles)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["jobs/**", "lib/jobfeed.js", "lib/jobpresets.js", "lib/match.js", "scripts/**", ".github/workflows/jobs.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Assemble the site
+        run: |
+          mkdir -p site/jobs site/lib site/icons
+          cp jobs/* site/jobs/
+          cp lib/defaults.js lib/pageutil.js lib/match.js lib/jobfeed.js lib/jobpresets.js lib/pages.css site/lib/
+          cp icons/icon48.png icons/icon128.png site/icons/
+          printf '<!doctype html><meta charset="utf-8"><title>Find internships</title><meta http-equiv="refresh" content="0; url=jobs/jobs.html"><a href="jobs/jobs.html">Find internships</a>\n' > site/index.html
+          touch site/.nojekyll
+      - name: Get yesterday's list (to mark new jobs)
+        run: curl -sfL "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/jobs.json" -o site/jobs.json.prev || echo "no previous list"
+      - name: Fetch jobs
+        env:
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+        run: deno run --allow-net --allow-read --allow-write --allow-env scripts/fetch-jobs.js site/jobs.json
+      - run: rm -f site/jobs.json.prev
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

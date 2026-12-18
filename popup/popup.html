@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"><link rel="stylesheet" href="../lib/activation.css"></head>
+<body>
+  <header>
+    <img src="../icons/icon48.png" width="32" height="32" alt="">
+    <div class="tt"><strong>Job AI Fillout</strong><span id="ver" class="muted"></span></div>
+    <button id="gear" class="icon" type="button" title="Profile &amp; settings"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7zm7.4-2.5a7.6 7.6 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.5 7.5 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.5 7.5 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.6 7.6 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.7 1.7 1l.4 2.5h4l.4-2.5c.6-.3 1.2-.6 1.7-1l2.4 1 2-3.4-2-1.6z"/></svg></button>
+  </header>
+  <div id="whatsnew" class="wn" hidden><b>✨ New in v<span id="wnv"></span></b><button id="wnx" class="icon" type="button" title="Dismiss">×</button>
+    <ul><li>A short “Getting started” checklist</li><li>A practice form to try Fill safely</li><li>Easier work history editing</li><li>Resume match score, cover letters, tracker</li></ul>
+    <a href="#" id="wntour">Take the 2-minute tour →</a></div>
+  <div class="site">
+    <div class="site-row">
+      <span id="site" class="tag"></span>
+      <span id="cap" class="cap" hidden></span>
+    </div>
+    <span id="note" class="note"></span>
+  </div>
+  <p id="emptyResume" class="note" role="alert" hidden>⚠ Your saved resume is empty (0 KB), so job sites would get a blank file. <a href="#" id="emptyResumeFix">Re-import it</a></p>
+  <button id="fill" class="primary" type="button">Fill this application</button>
+  <label class="mode"><span>How it fills</span><select id="mode"><option value="auto">Automatically</option><option value="ask">Ask me before AI answers</option></select></label>
+  <button id="generic" class="secondary" type="button" hidden>Try fill on this page</button>
+  <button id="profile" class="secondary" type="button" title="Open your details with click-to-copy on this page">Copy my details</button>
+  <div id="result"></div>
+  <div id="nextHint" class="next" hidden>
+    <b>Next:</b> <span id="nextTxt">Review highlighted fields on the page, then press the site’s Submit yourself.</span>
+    <button id="openPanel" class="linkish" type="button">Open assistant on page →</button>
+  </div>
+  <div id="siteCard" class="rate sitecard" role="region" aria-label="Use on this site automatically" hidden>
+    <p class="rate-q">Use on <span id="scHost"></span> automatically?</p>
+    <p class="rate-sub muted">The Fill button will appear by itself on job applications on this site. Chrome asks you to confirm. You can remove it any time in Settings → Sites.</p>
+    <div class="rate-btns"><button id="scAllow" class="rate-primary" type="button">Allow on this site</button><button id="scLater" class="rate-ghost" type="button">Not now</button></div>
+    <p id="scOut" class="rate-sub muted" hidden></p>
+  </div>
+  <p id="siteOn" class="siteon" hidden><span class="dotx good"></span><span>Automatic on this site</span><a href="#" id="siteManage">Manage sites</a></p>
+  <div id="checklist" class="act act-popup" hidden></div>
+  <div id="rate" class="rate" role="region" aria-label="Rate the extension" hidden>
+    <p class="rate-q">Is Job AI Fillout helping your search?</p>
+    <p class="rate-sub muted">A quick rating helps other job seekers find it. Totally optional.</p>
+    <div class="rate-btns"><button id="rateYes" class="rate-primary" type="button">Rate it</button><button id="rateLater" class="rate-ghost" type="button">Maybe later</button><button id="rateNever" class="rate-ghost" type="button">No thanks</button></div>
+    <a href="#" id="rateFeedback" class="rate-link">Send feedback</a>
+  </div>
+  <details class="aibox"><summary><span class="dotx" id="odot"></span><span id="ollama">Checking AI…</span></summary>
+    <div id="logins"></div></details>
+  <button id="findJobs" class="secondary" type="button" title="Internships from hundreds of company job boards and lists, Los Angeles first">Find internships</button>
+  <footer><a href="#" id="opts">Profile</a><a href="#" id="tracker">Tracker</a><a href="#" id="backup">Backups</a><a href="#" id="setupLink">Setup</a><a href="#" id="tourLink">Tour</a></footer>
+  <script src="../lib/defaults.js"></script>
+  <script src="../lib/activation.js"></script>
+  <script src="../lib/logins.js"></script>
+  <script src="popup.js"></script>
+</body></html>

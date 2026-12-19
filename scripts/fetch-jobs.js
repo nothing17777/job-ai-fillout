@@ -24,7 +24,7 @@ const fetchUA = (url, init = {}) => {
 };
 
 const keys = { adzunaId: Deno.env.get('ADZUNA_APP_ID') || '', adzunaKey: Deno.env.get('ADZUNA_APP_KEY') || '' };
-const feeds = ['simplify', 'vansh', 'zapply', 'zapplyML', 'dreamwork', 'internatlas', 'dreamworkOpen', 'aprameyak', 'zshah', 'cyber', 'applyguy', 'speedySWE', 'speedyAI', 'resumax', 'derec', 'notifyEng', 'notifyOff', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
+const feeds = ['simplify', 'vansh', 'zapply', 'zapplyML', 'dreamwork', 'internatlas', 'dreamworkOpen', 'aprameyak', 'zshah', 'cyber', 'applyguy', 'speedySWE', 'speedyAI', 'resumax', 'derec', 'notifyEng', 'notifyOff', 'jobright', 'coawpTech', 'coawpEng', 'findRole', 'jobbie', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
 const sources = feeds.map(type => ({ type, ref: '', name: F.SOURCES[type].fixedName || F.SOURCES[type].label }))
   .concat(PRESET.concat(globalThis.JAA.jobBoards).filter(p => !['google', 'apple', 'amazon'].includes(p.type)))
   .filter((s, i, all) => all.findIndex(x => F.sourceKey(x).toLowerCase() === F.sourceKey(s).toLowerCase()) === i);
@@ -74,14 +74,15 @@ const now = new Date().toISOString();
 jobs.forEach(j => { const p = prevById.get(j.id); j.firstSeen = (p && p.firstSeen) || now; if (!j.text && p && p.text && prevKeep >= TEXT_KEEP) j.text = p.text; });
 
 // descriptions for California jobs that came without one (Workday, lists), so match scores work
-const need = jobs.filter(j => !j.text && F.REGIONS.california.test(j.location)).slice(0, DETAIL_MAX);
+// (and for lists whose titles hide that a job is for PhD students)
+const need = jobs.filter(j => !j.text && (F.REGIONS.california.test(j.location) || F.NEEDS_TEXT.test(j.source))).sort((a, b) => F.REGIONS.california.test(b.location) - F.REGIONS.california.test(a.location)).slice(0, DETAIL_MAX);
 console.log(`fetching ${need.length} descriptions`);
 const wd = need.filter(j => /myworkdayjobs\.com/.test(j.url)), other = need.filter(j => !/myworkdayjobs\.com/.test(j.url));
 const pool = async (list, n, gap) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const j = list[i++]; j.text = await F.fetchDetail(j, { fetch: fetchUA }); if (gap) await new Promise(r => setTimeout(r, gap)); } })); };
 await Promise.all([pool(other, 8, 0), ...Object.values(Object.groupBy(wd, j => (j.url.match(/\.(wd\d+)\./) || [])[1] || '')).map(l => pool(l, 1, 250))]);
 const gone = jobs.filter(j => j.gone).length;
 console.log(`dropped ${gone} California listings whose page is gone`);
-jobs = jobs.filter(j => !j.gone);
+jobs = jobs.filter(j => !j.gone && (j.text || !F.NEEDS_TEXT.test(j.source)));
 
 jobs = jobs.filter(F.forUndergrads);
 

@@ -157,7 +157,8 @@
     },
     jobInfo() {
       const title = t(q('[data-automation-id="jobPostingHeader"]')) || t(q('h2[data-automation-id]')) || document.title.split('|')[0].trim();
-      const company = meta('og:site_name') || titleCase(location.hostname.split('.')[0].replace(/\d+$/, ''));
+      const code = location.hostname.split('.')[0].toLowerCase(), known = JAA.workdayNames && JAA.workdayNames.get(code);
+      const company = known || meta('og:site_name') || titleCase(code.replace(/\d+$/, ''));
       return { title, company };
     },
     jobDescription: () => descriptionFrom(['[data-automation-id="jobPostingDescription"]']),

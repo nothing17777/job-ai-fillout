@@ -26,18 +26,19 @@
     body.innerHTML = '';
     if (jd.length < 80 || !rt || rt.length < 40) {
       body.appendChild(h('tr', {}, h('td', { colSpan: 3, class: 'muted' }, 'Paste a job description and add a resume to compare.')));
-      $('#gaugeVal').textContent = '—';
+      $('#gaugeVal').textContent = '—'; $('#gauge').setAttribute('data-empty', '');
       $('#bandPill').textContent = '—';
       $('#bandPill').className = 'band warn';
       $('#diffHeadline').textContent = 'See how your resume compares';
       $('#diffAlert').innerHTML = '';
       return null;
     }
-    const m = JAA.match.lib.analyze(jd, rt, { company: job.company || '', title: job.title || '' });
+    const m = JAA.match.lib.analyze(jd, rt, { company: job.company || '', title: job.title || '', hasSummary: !(master && master.blocks) || master.blocks.some(b => b.section === 'summary') });
     const band = m.band;
     const score10 = m.score10 != null ? m.score10 : Math.round(m.score / 10 * 10) / 10;
     $('#gaugeVal').textContent = String(score10);
     const gauge = $('#gauge');
+    gauge.toggleAttribute('data-empty', !m.score); gauge.setAttribute('aria-label', `Match score ${score10} out of 10`);
     gauge.style.setProperty('--p', String(m.score));
     gauge.style.setProperty('--c', m.score >= 70 ? '#16a34a' : m.score >= 45 ? '#d97706' : '#dc2626');
     $('#bandPill').textContent = band.label;
@@ -59,7 +60,8 @@
       tr.appendChild(h('td', { class: 'sticon ' + row.status }, icon(row.status)));
       if (row.id === 'keywords') {
         tr.appendChild(h('td', {}, h('div', {}, h('b', {}, row.label)),
-          h('div', { class: 'kw' }, (row.missing || []).slice(0, 10).map(k => h('span', { class: 'miss' }, k)))));
+          h('div', { class: 'kw' }, (row.missing || []).slice(0, 10).map(k => h('span', { class: 'miss' }, k))),
+          (row.alsoOk || []).length ? h('div', { class: 'muted small' }, 'Not needed (the job accepts any one of a list): ' + row.alsoOk.join(', ')) : ''));
         tr.appendChild(h('td', {}, h('div', { class: 'muted small' }, 'In your resume'),
           h('div', { class: 'kw' }, (row.matched || []).slice(0, 10).map(k => h('span', { class: 'hit' }, k)))));
       } else {

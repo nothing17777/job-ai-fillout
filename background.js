@@ -903,7 +903,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       case 'api:test': return JAA.api.ask([{ role: 'user', content: 'Reply with the single word: ready' }], { only: msg.id, totalMs: 60000 });
       case 'webchat:signin': return JAA.webchat.signIn(msg.provider);
       case 'webchat:test': { // one tiny real message, so "connected" means it truly answered
-        const r = await JAA.webchat.ask([{ role: 'user', content: 'Reply with the single word: ready' }], { providers: [msg.provider], ignoreCooldown: true });
+        const r = await JAA.webchat.ask([{ role: 'user', content: 'Reply with the single word: ready' }], { providers: [msg.provider], ignoreCooldown: true, silentMs: 30000, totalMs: 60000 });
         return { ok: r.ok, text: r.text || '', error: r.error };
       }
       case 'ollama:test': return testConnection(msg.settings);

@@ -294,6 +294,7 @@ function renderBank() {
   tb.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { state.answerBank.splice(+b.dataset.del, 1); renderBank(); dirty(); });
 }
 
+let chatTests = Promise.resolve(); // the chats share one window, so tests take turns
 // AI chats: on/off, order, and a real "does it answer?" test
 function renderChats() {
   const on = (state.settings.chatProviders || []).filter(id => JAA.webchat.PROVIDERS[id]);
@@ -312,8 +313,10 @@ function renderChats() {
     const move = d => { const n = on.slice(); n.splice(i, 1); n.splice(i + d, 0, id); store(n); };
     const site = document.createElement('a'); site.href = p.url; site.target = '_blank'; site.rel = 'noopener'; site.textContent = 'Open'; site.setAttribute('aria-label', `Open ${p.name} to sign in`);
     const test = btn('Test', `Test ${p.name}`, async () => {
-      test.disabled = true; out.className = 'muted'; out.textContent = 'Asking…';
-      const r = await sendBg({ type: 'webchat:test', provider: id });
+      test.disabled = true; out.className = 'muted'; out.textContent = 'Waiting for its turn…';
+      const turn = chatTests.then(() => { out.textContent = 'Asking… (up to a minute)'; return sendBg({ type: 'webchat:test', provider: id }); });
+      chatTests = turn.catch(() => {});
+      const r = await turn.catch(() => null);
       test.disabled = false; out.className = r && r.ok ? 'good' : 'bad'; out.textContent = r && r.ok ? 'Answered ✓' : (r && r.error) || 'No answer';
     });
     li.className = 'chat-row';

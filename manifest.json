@@ -142,6 +142,7 @@
       "js": [
         "lib/defaults.js",
         "lib/schools.js",
+        "lib/workday-names.js",
         "lib/questions.js",
         "lib/match.js",
         "lib/jobdetect.js",

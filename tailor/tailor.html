@@ -10,9 +10,9 @@
   .stepper .st.on{color:#1e3a8a;background:#eff4ff}
   .stepper .st.done{color:#15803d;background:#f0fdf4}
   .stepper .st b{display:block;font-size:10px;font-weight:600;letter-spacing:.04em;margin-bottom:2px;opacity:.8}
-  .gauge-wrap{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+  .gauge-wrap{display:flex;gap:24px;align-items:flex-start;justify-content:space-between}.gauge-wrap>div:first-child{flex:1;min-width:0}@media (max-width:560px){.gauge-wrap{flex-wrap:wrap}}
   .gauge{--p:45;--c:#dc2626;width:120px;height:70px;position:relative;flex:none}
-  .gauge .arc{width:120px;height:60px;border-radius:120px 120px 0 0;background:conic-gradient(from 270deg,var(--c) calc(var(--p)*0.5%),#e2e8f0 0);mask:radial-gradient(farthest-side,#0000 62%,#000 63%);-webkit-mask:radial-gradient(farthest-side,#0000 62%,#000 63%)}
+  .gauge svg{display:block;width:120px;height:66px}.gauge path{fill:none;stroke-width:12;stroke-linecap:round}.gauge .bg{stroke:#e2e8f0}.gauge .fg{stroke:var(--c);stroke-dasharray:var(--p) 100;transition:stroke-dasharray .3s}.gauge[data-empty] .fg{display:none}
   .gauge .val{position:absolute;left:0;right:0;bottom:0;text-align:center;font-family:inherit;font-weight:800;font-size:28px;line-height:1;color:#0f172a}
   .band{display:inline-block;border-radius:99px;padding:3px 10px;font-family:inherit;font-weight:700;font-size:11px;line-height:1}
   .band.bad{background:#fee2e2;color:#991b1b}.band.warn{background:#fef3c7;color:#92400e}.band.ok{background:#dcfce7;color:#166534}
@@ -53,7 +53,7 @@
         <p class="muted small" id="masterInfo">Loading…</p>
       </div>
       <div style="text-align:center">
-        <div class="gauge" id="gauge" aria-label="Match score"><div class="arc"></div><div class="val" id="gaugeVal">—</div></div>
+        <div class="gauge" id="gauge" data-empty role="img" aria-label="Match score"><svg viewBox="0 0 120 66" aria-hidden="true"><path class="bg" d="M10 60A50 50 0 0 1 110 60"/><path class="fg" pathLength="100" d="M10 60A50 50 0 0 1 110 60"/></svg><div class="val" id="gaugeVal">—</div></div>
         <div id="bandPill" class="band warn" style="margin-top:6px">—</div>
         <div class="muted small" style="margin-top:4px">out of 10 · local score</div>
       </div>

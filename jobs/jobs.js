@@ -40,7 +40,7 @@
 
   /* ---------- state ---------- */
   const DEFAULTS = {
-    feeds: { simplify: true, vansh: true, zapply: true, zapplyML: true, dreamwork: true, internatlas: true, dreamworkOpen: true, aprameyak: true, zshah: true, cyber: true, applyguy: true, speedySWE: true, speedyAI: true, resumax: true, derec: true, notifyEng: true, notifyOff: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
+    feeds: { simplify: true, vansh: true, zapply: true, zapplyML: true, dreamwork: true, internatlas: true, dreamworkOpen: true, aprameyak: true, zshah: true, cyber: true, applyguy: true, speedySWE: true, speedyAI: true, resumax: true, derec: true, notifyEng: true, notifyOff: true, jobright: true, coawpTech: false, coawpEng: false, findRole: true, jobbie: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
     usePreset: true, presetLA: false, sources: [], keys: { adzunaId: '', adzunaKey: '' }, hidden: [], saved: [],
     filters: { internOnly: true, fields: { swe: true, security: true, aiml: true, ee: true }, location: 'los angeles, california, remote', keywords: '', exclude: '', maxAgeDays: 0, sort: 'match', onlyNew: false, topOnly: false, hideTracked: false, showHidden: false },
     resume: ''

@@ -139,7 +139,7 @@
     accountPage: () => !!q(WD_ACCOUNT),
     accountNote: 'This is the Workday sign-in / create-account page. Please sign in or create the account yourself (I never handle passwords). Once the application steps appear, I\'ll fill each one.',
     needsApplyPage: () => !q('[data-automation-id="applyFlowPage"], [data-automation-id^="formField"]'),
-    ignore: el => commonIgnore(el) || el.type === 'password' || /searchBox|globalSearch/i.test(el.getAttribute('data-automation-id') || ''),
+    ignore: el => commonIgnore(el) || el.type === 'password' || (/searchBox|globalSearch/i.test(el.getAttribute('data-automation-id') || '') && !el.closest('[data-automation-id^="formField"]')),
     labelFor(el) {
       const box = el.closest('[data-automation-id^="formField"]');
       if (!box) return '';

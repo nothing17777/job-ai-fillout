@@ -184,9 +184,28 @@
     return el.getAttribute('aria-autocomplete') === 'list' ||
       /select__input|react-select/.test(el.className + ' ' + (el.id || ''));
   }
+  // Workday's search-and-pick boxes (skills, school, "how did you hear"): typed text alone is thrown away
+  const multiBox = el => el.closest('[data-automation-id="multiSelectContainer"], [data-uxi-widget-type="multiselect"]');
+  const multiPicked = el => { const b = multiBox(el); return b ? Array.from(b.querySelectorAll('[data-automation-id="selectedItem"]')).map(textOf).filter(Boolean) : []; };
   function isAriaTextbox(el) {
     if (!el || el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return false;
     return el.getAttribute('role') === 'textbox' || el.getAttribute('contenteditable') === 'true';
+  }
+
+  // One question whose checkboxes don't share a name (Workday's race and disability lists): all of its boxes, or null.
+  // Separate agreements that merely sit together stay separate.
+  function boxSiblings(el, adapter) {
+    const sel = 'fieldset, [role="group"], [data-automation-id^="formField"]';
+    for (let box = el.closest(sel); box; box = box.parentElement && box.parentElement.closest(sel)) {
+      const all = Array.from(box.querySelectorAll('input:not([type="hidden"]), select, textarea, button[aria-haspopup="listbox"]'));
+      if (all.length < 2) continue;
+      if (all.length > 40 || all.some(x => x.type !== 'checkbox')) return null;
+      const texts = all.map(optionText), label = groupLabel(all).text;
+      if (!label || texts.some(t => !t || norm(t) === norm(label) || /\b(agree|consent|certify|acknowledge|authori[sz]e|terms|privacy|subscribe|text messages)\b/i.test(t))) return null;
+      const oneQuestion = (adapter && adapter.name === 'Workday') || JAA.isEeoText(label, texts) || /\?|\b(select|check|choose|which)\b/i.test(label);
+      return oneQuestion ? all.filter(x => !x.disabled) : null;
+    }
+    return null;
   }
 
   /* ---------------- collect ---------------- */
@@ -215,6 +234,7 @@
       if (type === 'radio' || type === 'checkbox') {
         const form = el.form || (deep && el.getRootNode && el.getRootNode() !== ownerDoc(el) ? el.getRootNode() : root);
         let group = el.name ? Array.from(form.querySelectorAll(`input[type="${type}"][name="${esc(el.name)}"]`)) : [el];
+        if (type === 'checkbox' && group.length === 1) group = boxSiblings(el, adapter) || group;
         group = group.filter(g => !g.disabled);
         group.forEach(g => seen.add(g));
         const vis = group.some(g => isVisible(g) || isVisible(g.closest('label')) || (g.id && isVisible(ownerDoc(g).querySelector(`label[for="${esc(g.id)}"]`))));
@@ -239,6 +259,10 @@
           .filter(o => !o.disabled && o.value !== '' && o.text.trim() && !/^(select|choose|please select|--)/i.test(o.text.trim()))
           .map(o => ({ text: o.text.trim(), value: o.value, el: o }));
         push(Object.assign(base, { kind: 'select', el, label: labelForControl(el, adapter), options, multiple: el.multiple }));
+        continue;
+      }
+      if (tag === 'INPUT' && multiBox(el)) {
+        push(Object.assign(base, { kind: 'multi', el, label: labelForControl(el, adapter) }));
         continue;
       }
       if (isCombobox(el) && tag === 'INPUT') {
@@ -283,6 +307,7 @@
       }
       case 'buttons': return f.options.some(o => o.el.getAttribute('aria-pressed') === 'true' || /active|selected/i.test(o.el.className));
       case 'listbutton': return !!readValue(f);
+      case 'multi': return multiPicked(f.el).length > 0;
       default: return false;
     }
   }
@@ -308,6 +333,7 @@
       case 'checkboxGroup': return f.options.filter(x => x.el.checked).map(x => x.text).join('; ');
       case 'checkbox': return f.el.checked ? 'Yes' : (f.question ? 'No' : '');
       case 'combobox': return comboValue(f.el);
+      case 'multi': return multiPicked(f.el).join(', ');
       case 'buttons': { const o = f.options.find(x => x.el.getAttribute('aria-pressed') === 'true' || /active|selected|checked/i.test(x.el.className)); return o ? o.text : ''; }
       case 'listbutton': { const t = textOf(f.el); return /^(select( one| an option| an answer)?|choose( one| an option)?|please (select|choose)( one| an option)?|--+|-|none selected|no selection)\s*(\u2026|\.\.\.)?$/i.test(t) ? '' : t; }
       case 'file': return f.el.files && f.el.files.length ? f.el.files[0].name : '';
@@ -319,6 +345,7 @@
     const actual = readValue(f);
     if (f.kind === 'checkbox') return (shown === 'checked') === !!f.el.checked;
     if (!actual) return false;
+    if (f.kind === 'multi') return true; // fill() only reports what it saw selected
     if (shown == null || shown === '') return true;
     const a = norm(actual), e = norm(shown);
     if (a === e || a.includes(e) || e.includes(a)) return true;
@@ -361,6 +388,11 @@
     lastMatch = '';
     if (value == null || !options || !options.length) return null;
     const hit = (o, how) => { lastMatch = how; return o; };
+    // schools: the same school written another way, never a different campus (lib/schools.js)
+    if (alts && alts.school && !isClosedYesNo(options)) {
+      const m = JAA.schools.match(value, options, alts.location) || (alts.last ? JAA.schools.other(options) : null);
+      return m ? hit(options[m.index], m.level === 'same' ? 'exact' : 'fuzzy') : null;
+    }
     const strict = !!(alts && alts.strict);
     const v = norm(value);
     const texts = options.map(o => norm(o.text));
@@ -403,6 +435,26 @@
     let best = null, bestS = 0;
     options.forEach((o, k) => { const s = similarity(value, o.text); if (s > bestS) { bestS = s; best = options[k]; } });
     return bestS >= 0.6 ? hit(best, 'fuzzy') : null;
+  }
+  // What the user typed in the chat -> the option text(s) they mean: "select asian", "check Asian and White".
+  // Self-ID questions never use a fuzzy match.
+  function pickTyped(f, text, options) {
+    const opts = options.map(t => ({ text: t }));
+    const one = s => {
+      const no = /^(no|not|non)\b/.test(norm(s));
+      const alts = isEeoField(f) ? Object.assign(no ? [] : ETHNICITY_ALTS.filter(([re]) => re.test(norm(s))).map(([, alt]) => alt), { strict: true }) : undefined;
+      const o = chooseOption(s, opts, alts);
+      return o && o.text;
+    };
+    const said = String(text).trim().replace(/[.!]+$/, '');
+    const bare = said.replace(/^(?:(?:please|can you|could you|just|ok|okay)\s+)*(?:select|choose|pick|check|tick|mark|click|put|set(?: it)? to|change(?: it)? to|fill(?: in)?|answer|i am|i'm|im|it's)\s+(?:(?:the|an|a|on|for me)\s+)*/i, '').replace(/\s+(?:please|for me|option|box|checkbox)$/i, '').replace(/^["“']|["”']$/g, '');
+    const exact = options.find(t => norm(t) === norm(bare));
+    if (exact) return exact;
+    if (f.kind === 'checkboxGroup' && /,|;|&|\band\b/i.test(bare)) {
+      const parts = bare.split(/\s*(?:,|;|&|\band\b)\s*/i).filter(Boolean).map(one);
+      if (parts.length > 1 && parts.every(Boolean)) return Array.from(new Set(parts));
+    }
+    return (bare && one(bare)) || (bare !== said && one(said)) || null;
   }
   const GUESS = new Set(['intent', 'fuzzy', 'first']);
 
@@ -474,6 +526,11 @@
     if (!e) return '';
     return { school: e.school, degree: e.degree, field: e.field, startYear: yearOf(e.start), endYear: yearOf(e.end) }[key] || '';
   }
+  // "High school name" is not where your degree is from
+  function highSchool(p) {
+    const e = (JAA.educationListOf ? JAA.educationListOf(p) : []).find(x => x.degree === 'High School' || /\bhigh school\b/i.test(x.school || ''));
+    return (e && e.school) || '';
+  }
   // the k-th job on a repeating work-experience form (null when the field isn't part of one)
   function jobAt(p, f) {
     const k = entryIndex(f, 'job');
@@ -504,6 +561,21 @@
   // Yes/No answers from "About you". Anything that isn't a plain yes/no question (or asks the opposite) goes to the AI.
   const yesNo = (f, v, L) => !v || f.kind === 'textarea' || (f.options && f.options.length && !hasYesNo(f)) ||
     /\b(describe|explain|how (many|much|often)|what|which|unable|concerns?|prevent|issues?|objection)\b/.test(L) ? null : v;
+  const SKILLS_LABEL = /^((please )?(type to add|add|list|enter|select|your|key|core|relevant|technical|professional) )*skills?( (set|sets|list|and technologies|and tools))?( required| optional)?$/;
+  const isSkills = f => SKILLS_LABEL.test(norm(f.label));
+  // the skills saved in the profile, or else the "Skills" section of the resume
+  function skillsOf(p) {
+    let l = (p.skills || []).map(s => String(s).trim()).filter(Boolean);
+    if (!l.length && p.resumeText) {
+      const m = String(p.resumeText).match(/^[ \t]*(?:technical |key |core |relevant )?skills\b[^\n:]{0,30}:?[ \t]*([\s\S]*?)(?=\n[ \t]*(?:(?:work |professional )?experience|education|projects?|employment|certifications?|awards|activities|leadership|summary|interests)\b[^\n]{0,30}(?:\n|(?![\s\S]))|(?![\s\S]))/im);
+      if (m) l = m[1].split('\n').slice(0, 12).flatMap(x => x.replace(/^[^:,]{2,40}:\s*/, '').split(/[,;|•·]/)).map(x => x.trim()).filter(x => x && x.length <= 40);
+    }
+    const seen = new Set();
+    return l.filter(s => { const k = skillKey(s); return k && !seen.has(k) && seen.add(k); }).slice(0, 40);
+  }
+  // "React.js" = "React", "Python (Programming Language)" = "Python", but "C" is not "C++"
+  const skillKey = s => String(s).toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/(\w)[. ]?js\b/g, '$1').replace(/[^a-z0-9+#]+/g, ' ').trim().replace(/([^s+#])s$/, '$1');
+  const sameSkill = (want, text) => { const k = skillKey(want), inside = (String(text).match(/\(([^)]*)\)/) || [])[1]; return skillKey(text) === k || (!!inside && skillKey(inside) === k); };
   const RULES = [
     ['consent', /\b(consent|i agree|agree to|acknowledge|terms (and|&) conditions|privacy (policy|notice)|arbitrat\w*|text messages?|sms|ai policy|attest\w*|certif(y|ication))\b/, () => null, { never: true, why: 'Consent / agreement: read it and answer yourself.' }],
     ['botCheck', /\b(not a bot|auto ?apply|auto ?applying|encoded|decode|secret)\b/, () => null, { never: true, why: 'Anti-bot / skills check: answer this one yourself.' }],
@@ -540,9 +612,10 @@
     ['eduMonth', /\b(start|end)( date)? month\b/, () => '', { short: true, noLLM: true }],
     ['eduStartYear', /\bstart( date)? year\b|\bstart year\b|\bfirst year attended\b/, (p, f) => eduVal(p, f, 'startYear'), { short: true }],
     ['eduEndYear', /\b(end( date)? year|graduation (year|date)|year of graduation|grad year|last year attended)\b/, (p, f) => eduVal(p, f, 'endYear'), { short: true }],
-    ['school', /\b(school|university|college|institution)( name)?\b/, (p, f) => eduVal(p, f, 'school')],
+    ['school', /\b(school|university|college|institution)( name)?\b/, (p, f, L) => (/\bhigh school\b/.test(L) && !/\b(universit|college)/.test(L) ? highSchool(p) : eduVal(p, f, 'school')), { school: true }],
     ['degree', /^(degree|highest (level of )?(education|degree)|education level|level of education)\b/, (p, f) => eduVal(p, f, 'degree'), { short: true, alts: DEGREE_ALTS }],
     ['discipline', /\b(discipline|field of study|major|area of study)\b/, (p, f) => eduVal(p, f, 'field'), { short: true }],
+    ['skills', SKILLS_LABEL, (p, f) => { const s = skillsOf(p); return s.length ? (f.kind === 'multi' ? s : f.kind === 'text' || f.kind === 'textarea' ? s.join(', ') : null) : ''; }, { short: true }],
     ['yearsExperience', /\byears of (relevant |professional |work )?experience\b/, p => p.yearsExperience],
     ['availability', /\b(when can you start|earliest (possible )?(start|available)|available (start|to start)|start date|availability|notice period|how soon)\b/, p => p.availability || p.noticePeriod],
     ['relocate', /\brelocat/, p => p.willingToRelocate],
@@ -624,6 +697,16 @@
   function altsFor(r, v) {
     const a = (r.flags.alts ? r.flags.alts(String(v)) : []).slice();
     if (r.flags.eeo) a.strict = true;
+    if (r.flags.school) a.school = true;
+    return a;
+  }
+  // A school question, whoever answers it (profile, saved answer, chat, AI): match by school name.
+  function schoolAlts(f, value, alts, p) {
+    if (typeof value !== 'string' || !JAA.schools || (alts && alts.strict)) return alts;
+    const r = alts && alts.school ? null : ruleFor(f);
+    if (!(alts && alts.school) && !(r && r.flags.school)) return alts;
+    const a = (alts || []).slice(); a.school = true; a.location = alts && alts.location;
+    if (p) { const e = (JAA.educationListOf ? JAA.educationListOf(p) : []).find(x => x.school === value); a.location = (e && e.location) || ''; }
     return a;
   }
   // -> {value, source, key, alts} | {missing:key, noLLM} | {skip:reason} | null (ask model)
@@ -648,7 +731,9 @@
       return on('coverLetter') ? { skip: 'Cover letter: I can write one from your resume (fact-checked) — Resume tab, or the button below.', cover: true } : OFF;
     }
     const bankOn = on('bank');
-    const r0 = ruleFor(f.kind === 'checkbox' && f.question ? Object.assign({}, f, { label: f.question }) : f);
+    const r0 = ruleFor(f.kind === 'checkbox' && f.question ? Object.assign({}, f, { label: f.question }) : f) ||
+      // "Please check one of the boxes below": the choices say it's the disability form
+      ((f.options || []).filter(o => /\bdisabilit/.test(norm(o.text))).length >= 2 ? ruleFor(Object.assign({}, f, { label: 'Disability status' })) : null);
     if (r0 && !r0.flags.never && !on(r0.key)) return OFF;
     // Voluntary self-ID (EEO, pronouns): only the value the user saved in their profile is used.
     // Empty = "Not set": the field stays yellow for the user. Never the answer bank, never the model,
@@ -661,7 +746,7 @@
     // consent worded in the answer choices ("Yes - I consent to receiving SMS…") is the user's to give too
     if ((f.options || []).some(o => /\b(i|we) (hereby |do not |don t |do )?(consent|agree|opt in|authorize)\b/.test(norm(o.text)))) return { skip: 'Consent / agreement: read it and answer yourself.' };
     const strong = bankOn && bankMatch(label, data.answerBank, 0.85);
-    if (strong) return { value: strong.answer, source: 'bank', key: 'bank: ' + strong.q };
+    if (strong) return { value: strong.answer, source: 'bank', key: 'bank: ' + strong.q, alts: schoolAlts(f, strong.answer, undefined, p) };
     if (f.kind === 'checkbox' && !f.question) {
       // a lone checkbox is usually a consent/terms box: leave it for the user to read
       return { skip: 'Checkbox (consent/terms?): review and tick it yourself.' };
@@ -672,7 +757,7 @@
       const v = r.fn(p, f, r.L);
       if (v === '' || v === undefined) return { missing: r.key, noLLM: true }; // not in profile: the user fills it
       if (v !== null) {
-        return { value: v, source: 'rule', key: r.key, alts: altsFor(r, v), eeo: !!r.flags.eeo };
+        return { value: v, source: 'rule', key: r.key, alts: schoolAlts(f, v, altsFor(r, v), p), eeo: !!r.flags.eeo };
       }
       // v === null: the rule chose not to answer (e.g. non-US work authorization); fall through
     }
@@ -758,6 +843,34 @@
     }
     return opts;
   }
+  // School search boxes filter by plain text ("University of California, Los Angeles" finds nothing when the list
+  // says "University of California - Los Angeles"), so try several spellings until the same school shows up.
+  async function searchSchool(input, value, alts) {
+    let maybe = null, opts = [], any = [];
+    const look = async (q, want, last) => {
+      const before = listOptions(input).map(o => o.text).join('|');
+      typeInto(input, q);
+      fire(input, 'keyup', { key: 'a', code: 'KeyA', keyCode: 65 });
+      let still = 0, prev = '';
+      for (let t = 0; t < 2400; t += 150) {
+        await sleep(150);
+        opts = listOptions(input); if (opts.length) any = opts;
+        const pick = chooseOption(value, opts, last ? Object.assign(alts.slice(), alts, { last: true }) : alts);
+        if (pick && (lastMatch === 'exact' || (want && pick.text === want))) return { pick, how: lastMatch, opts };
+        if (pick && !maybe) maybe = { q, text: pick.text };
+        // the list has answered this search and isn't changing any more
+        const now = opts.map(o => o.text).join('|');
+        still = now === prev ? still + 1 : 0; prev = now;
+        if (opts.length && still >= (now === before ? 7 : 4)) break;
+      }
+      return null;
+    };
+    for (const q of JAA.schools.queries(value)) { const r = await look(q); if (r) return r; }
+    if (maybe) { const r = await look(maybe.q, maybe.text); if (r) return r; }
+    // not in the list: the form's own "Other" / "School not listed", for you to check
+    const none = await look('Other', '', true) || (opts.length ? (p => p && { pick: p, how: 'fuzzy', opts })(chooseOption(value, opts, Object.assign(alts.slice(), alts, { last: true }))) : null);
+    return none || { pick: null, how: '', opts: any };
+  }
   async function fillCombobox(f, value, alts) {
     const input = f.el;
     const ctl = comboControl(input);
@@ -773,8 +886,12 @@
     }
     let pick = chooseOption(value, opts, alts);
     let how = lastMatch;
+    const school = !!(alts && alts.school) && !isClosedYesNo(opts);
     const seen = opts.length; // the full menu opened (so "No options appeared" would be wrong if typing filters it to nothing)
-    if (!pick) {
+    if (school && (!pick || how !== 'exact')) {
+      const r = await searchSchool(input, value, alts);
+      pick = r.pick; how = r.how; if (r.opts.length) opts = r.opts;
+    } else if (!pick) {
       // 2) type to search (async lists like school / location)
       typeInto(input, String(value).slice(0, 60));
       fire(input, 'keyup', { key: 'a', code: 'KeyA', keyCode: 65 });
@@ -788,7 +905,7 @@
       typeInto(input, '');
       fire(input, 'keydown', { key: 'Escape', code: 'Escape', keyCode: 27 });
       leave(input);
-      return { ok: false, why: opts.length || seen ? 'No matching option for "' + String(value).slice(0, 80) + '"' : 'No options appeared' };
+      return { ok: false, school, why: opts.length || seen ? 'No matching option for "' + String(value).slice(0, 80) + '"' : 'No options appeared' };
     }
     fire(pick.el, 'mousedown', { button: 0 });
     fire(pick.el, 'mouseup', { button: 0 });
@@ -816,13 +933,64 @@
     safeClick(f.el);
     let opts = [];
     for (let t = 0; t < 12 && !opts.length; t++) { await sleep(120); opts = popupOptions(doc); }
-    const pick = chooseOption(value, opts, alts);
+    const pick = chooseOption(value, opts, alts && alts.school ? Object.assign(alts.slice(), alts, { last: true }) : alts);
     const how = lastMatch;
-    if (!pick) { fire(f.el, 'keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }); try { f.el.click(); } catch (_) { /* ignore */ } return { ok: false, why: opts.length ? 'No matching option for "' + value + '"' : 'No options appeared' }; }
+    if (!pick) { fire(f.el, 'keydown', { key: 'Escape', code: 'Escape', keyCode: 27 }); try { f.el.click(); } catch (_) { /* ignore */ } return { ok: false, school: !!(alts && alts.school), why: opts.length ? 'No matching option for "' + value + '"' : 'No options appeared' }; }
     fire(pick.el, 'mousedown', { button: 0 }); fire(pick.el, 'mouseup', { button: 0 });
     safeClick(pick.el);
     await sleep(200);
     return { ok: true, shown: pick.text, match: how, guessed: GUESS.has(how) };
+  }
+
+  // Search each value (Enter runs the search), then tick the matching result. Nothing close in the list = left out.
+  async function fillMulti(f, value, alts) {
+    const input = f.el, doc = ownerDoc(input), skills = isSkills(f);
+    const wants = (Array.isArray(value) ? value : skills ? String(value).split(/\s*[,;\n|]\s*/) : [String(value)]).map(s => String(s).trim()).filter(Boolean);
+    const key = k => ({ key: k, code: k, keyCode: k === 'Enter' ? 13 : 27, which: k === 'Enter' ? 13 : 27 });
+    const opts = () => Array.from(doc.querySelectorAll('[data-automation-id="promptOption"], [role="listbox"] [role="option"]'))
+      .filter(o => !o.closest('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"]') && isVisible(o))
+      .map(o => ({ text: o.getAttribute('data-automation-label') || textOf(o), el: o })).filter(o => o.text);
+    const find = (want, list) => { if (!skills) return chooseOption(want, list, alts); return list.find(o => norm(o.text) === norm(want) && sameSkill(want, o.text)) || list.find(o => sameSkill(want, o.text)); };
+    const has = text => multiPicked(input).some(t => norm(t) === norm(text) || (skills && sameSkill(text, t)));
+    const got = [], left = [];
+    for (const want of wants) {
+      if (has(want)) { got.push(want); continue; }
+      let done = '';
+      for (const q of (alts && alts.school ? JAA.schools.queries(want) : skills && /[^s]s$/i.test(want) ? [want, want.slice(0, -1)] : [want])) {
+        const had = multiPicked(input), n0 = had.length, before = opts().map(o => o.text).join('|');
+        typeInto(input, q);
+        fire(input, 'keydown', key('Enter')); fire(input, 'keypress', key('Enter')); fire(input, 'keyup', key('Enter'));
+        let pick = null, still = 0, prev = null;
+        for (let t = 0; t < 4000 && !pick; t += 150) {
+          await sleep(150);
+          const now = multiPicked(input);
+          if (now.length > n0) { done = now.find(x => skills ? sameSkill(want, x) : chooseOption(want, [{ text: x }], alts)) || '';
+            // a single result gets picked by the site itself: take it off again when it's something else ("Go" → "Go to Market")
+            if (!done) for (const li of multiBox(input).querySelectorAll('[data-automation-id="selectedItem"]')) if (!had.includes(textOf(li))) { const x = li.querySelector('[data-automation-id="DELETE_charm"], [data-automation-id*="delete" i], [aria-label*="remove" i], [aria-label*="delete" i]'); if (x) { safeClick(x); await sleep(250); } }
+            break;
+          }
+          const list = opts(), sig = list.map(o => o.text).join('|');
+          pick = find(want, list);
+          still = sig === prev ? still + 1 : 0; prev = sig;
+          if (!pick && list.length && sig !== before && still >= 4) break; // results are in, and it isn't there
+        }
+        if (pick) {
+          const row = pick.el.closest('[data-automation-id="promptLeafNode"], [role="option"]') || pick.el;
+          const box = row.querySelector('input[type="checkbox"], input[type="radio"]');
+          if (!(box && box.checked)) safeClick(box || pick.el);
+          for (let t = 0; t < 1200 && !has(pick.text); t += 100) await sleep(100);
+          if (!has(pick.text) && box) { safeClick(pick.el); for (let t = 0; t < 1200 && !has(pick.text); t += 100) await sleep(100); }
+          if (has(pick.text)) done = pick.text;
+        }
+        if (done) break;
+      }
+      if (done) got.push(done); else left.push(want);
+      if (!skills && done) break;
+    }
+    if (input.value) { setNativeValue(input, ''); fire(input, 'input'); }
+    fire(input, 'keydown', key('Escape')); leave(input);
+    if (!got.length) return { ok: false, school: !!(alts && alts.school), why: skills ? 'None of your skills came up in this site\'s list' : `"${wants[0] || ''}" isn't in this site's list` };
+    return { ok: true, shown: got.join(', '), left };
   }
 
   // Open a dropdown just to read its options (for chat quick-replies), then close it.
@@ -922,6 +1090,8 @@
   }
 
   async function fill(f, value, alts) {
+    alts = schoolAlts(f, value, alts);
+    const last = alts && alts.school ? Object.assign(alts.slice(), alts, { last: true }) : alts; // the whole list is there: "Other" is allowed
     switch (f.kind) {
       case 'text': case 'textarea': {
         let v = Array.isArray(value) ? value.join(', ') : String(value);
@@ -935,12 +1105,16 @@
           return { ok: true, shown: v };
         }
         if (isLocationAutocomplete(f.el)) return fillLocationAutocomplete(f, v);
+        if (alts && alts.school && f.el.list) { // plain text box with suggestions: use the form's spelling
+          const o = chooseOption(v, Array.from(f.el.list.options).map(x => ({ text: x.value || x.text })), alts);
+          if (o) v = o.text;
+        }
         typeInto(f.el, v); leave(f.el);
         return { ok: true, shown: v };
       }
       case 'select': {
-        const o = chooseOption(Array.isArray(value) ? value[0] : value, f.options, alts);
-        if (!o) return { ok: false, why: 'No matching option for "' + value + '"' };
+        const o = chooseOption(Array.isArray(value) ? value[0] : value, f.options, last);
+        if (!o) return { ok: false, school: !!(alts && alts.school), why: 'No matching option for "' + value + '"' };
         const how = lastMatch;
         setNativeValue(f.el, o.value);
         o.el.selected = true;
@@ -948,8 +1122,8 @@
         return { ok: true, shown: o.text, match: how, guessed: GUESS.has(how) };
       }
       case 'radio': case 'buttons': {
-        const o = chooseOption(Array.isArray(value) ? value[0] : value, f.options, alts);
-        if (!o) return { ok: false, why: 'No matching option for "' + value + '"' };
+        const o = chooseOption(Array.isArray(value) ? value[0] : value, f.options, last);
+        if (!o) return { ok: false, school: !!(alts && alts.school), why: 'No matching option for "' + value + '"' };
         const how = lastMatch;
         if (f.kind === 'radio') {
           if (!o.el.checked) safeClick(o.el);
@@ -967,7 +1141,7 @@
           if (o && !picked.includes(o)) picked.push(o);
         }
         if (!picked.length) return { ok: false, why: 'No matching option for "' + vals.join(', ') + '"' };
-        for (const o of picked) if (!o.el.checked) safeClick(o.el);
+        for (const o of f.options) if (o.el.checked !== picked.includes(o)) safeClick(o.el); // a new answer replaces the old one
         return { ok: true, shown: picked.map(o => o.text).join(', ') };
       }
       case 'checkbox': {
@@ -977,6 +1151,8 @@
       }
       case 'combobox':
         return fillCombobox(f, Array.isArray(value) ? value[0] : String(value), alts);
+      case 'multi':
+        return fillMulti(f, value, alts);
       case 'listbutton':
         return fillListButton(f, Array.isArray(value) ? value[0] : String(value), alts);
       case 'file': {
@@ -1044,5 +1220,5 @@
     setTimeout(() => t.classList.remove('jaa-flash'), 2200);
   }
 
-  JAA.core = { isEeoField, pickTailored, readValue, verify, peekOptions, flash, describe, highlightTarget, comboControl, norm, similarity, cleanLabel, textOf, sleep, isVisible, collect, hasValue, chooseOption, isClosedYesNo, yesNoIntent, resolve, ruleFor, bankMatch, fill, mark, clearMarks, blockSubmits, isFilling, safeClick, isLocationAutocomplete, RULES, entryIndex, eduVal, jobAt };
+  JAA.core = { pickTyped, isSkills, skillsOf, isEeoField, pickTailored, readValue, verify, peekOptions, flash, describe, highlightTarget, comboControl, norm, similarity, cleanLabel, textOf, sleep, isVisible, collect, hasValue, chooseOption, isClosedYesNo, yesNoIntent, resolve, ruleFor, bankMatch, fill, mark, clearMarks, blockSubmits, isFilling, safeClick, isLocationAutocomplete, RULES, entryIndex, eduVal, jobAt };
 })();

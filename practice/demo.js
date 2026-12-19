@@ -11,7 +11,7 @@
     linkedin: 'https://www.linkedin.com/in/sam-sample-demo', github: 'https://github.com/sam-sample-demo',
     workAuthorizedUS: 'Yes', needsSponsorship: 'No', over18: 'Yes',
     currentEmployer: 'Pretend Analytics LLC', currentTitle: 'Junior Data Analyst', yearsExperience: '3',
-    education: { school: 'Imaginary State University', degree: 'B.S.', field: 'Statistics', startYear: '2017', endYear: '2021' },
+    education: { school: 'Imaginary State University', degree: "Bachelor's", field: 'Statistics', startYear: '2017', endYear: '2021' },
     eeo: { gender: '', veteran: '' }, // left empty on purpose: EEO answers are yours to give
     salaryExpectation: '', howDidYouHear: 'Company website',
     summary: 'Data analyst who likes turning messy spreadsheets into clear dashboards.',
@@ -19,7 +19,7 @@
       { company: 'Pretend Analytics LLC', title: 'Junior Data Analyst', start: '2021', end: 'Present', location: 'Springfield, IL', bullets: ['Wrote SQL reports used by 4 teams every week', 'Built dashboards in Tableau for the sales team', 'Automated a weekly Excel report with Python, saving 3 hours a week'] },
       { company: 'Campus Library (student job)', title: 'Data Assistant', start: '2019', end: '2021', location: 'Springfield, IL', bullets: ['Cleaned circulation data and shared monthly charts'] }
     ],
-    educationList: [{ school: 'Imaginary State University', degree: 'B.S.', field: 'Statistics', start: '2017', end: '2021' }],
+    educationList: [{ school: 'Imaginary State University', degree: "Bachelor's", field: 'Statistics', start: '2017', end: '2021' }],
     skills: ['SQL', 'Python', 'Tableau', 'Excel', 'Statistics', 'Dashboards', 'A/B testing']
   });
   const resumeText = [

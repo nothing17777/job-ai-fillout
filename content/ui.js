@@ -33,12 +33,13 @@
     .panel{position:absolute;right:0;bottom:66px;display:none;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:16px;
       box-shadow:0 24px 60px rgba(15,23,42,.28);overflow:hidden;max-width:calc(100vw - 40px);max-height:calc(100vh - 110px)}
     .panel.open{display:flex}
+    .head,.btn{touch-action:none}.head{user-select:none;-webkit-user-select:none}.panel{z-index:2}.wrap.drag,.wrap.drag *{cursor:grabbing!important;transition:none!important}
     .panel.min .body,.panel.min .composer,.panel.min .grip{display:none}
     .panel::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:#1d4ed8;z-index:1}
     .guide{flex:none;display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid #f1f5f9;background:#fff;font-size:10px;font-weight:600;text-align:center;color:#94a3b8}
     .guide span{padding:6px 2px;border-left:1px solid #f1f5f9}.guide span:first-child{border-left:0}
     .guide span.on{color:#1e3a8a;background:#eff4ff}.guide span.done{color:#15803d;background:#f0fdf4}
-    .head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;background:#fff;color:#0f172a;cursor:default;flex:none;border-bottom:1px solid #f1f5f9;margin-top:3px}
+    .head{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 12px;background:#fff;color:#0f172a;cursor:grab;flex:none;border-bottom:1px solid #f1f5f9;margin-top:3px}
     .head .ic{display:flex}
     .head .tt{flex:1;min-width:0}
     .head .t1{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#0f172a}
@@ -123,6 +124,7 @@
     .mwrap{display:grid;grid-template-columns:1fr 118px;gap:10px;align-items:stretch}.mtitle{font-weight:700;font-size:14px;margin-bottom:2px}
     .side{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:10px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px}
     .side.strong{background:#14532d}.side.decent{background:#1e3a5f}.side.low{background:#7f1d1d}
+    .side .insights li{background:none!important;border:0!important}
     .side-ring .ring{width:60px;height:60px}.side-ring .ring b{width:46px;height:46px;font-size:14px;color:#0f172a}
     .side-lbl{font-family:inherit;font-weight:800;font-size:10px;line-height:1.2;letter-spacing:.04em;margin-top:2px}
     .insights{list-style:none;margin:6px 0 0;padding:0;width:100%;text-align:left}
@@ -218,7 +220,60 @@
     panel.style.width = W + 'px';
     panel.style.height = prefs.min ? 'auto' : H + 'px';
     panel.classList.toggle('min', !!prefs.min);
+    place(W, H);
   }
+
+  /* Moving: the panel goes where its header is dragged, the round button where it is dragged. Both are kept as a share
+   * of the free space (0 = left/top edge, 1 = right/bottom edge), so they stay on screen at any window size. */
+  const GAP = 8;
+  const clamp = (v, max) => Math.min(Math.max(v, GAP), Math.max(GAP, max - GAP));
+  const share = (v, free) => free > 2 * GAP ? Math.min(1, Math.max(0, (v - GAP) / (free - 2 * GAP))) : 1;
+  const unshare = (f, free) => GAP + f * Math.max(0, free - 2 * GAP);
+  const size = (W, H) => ({ w: W || panel.offsetWidth, h: prefs.min ? (panel.offsetHeight || 90) : Math.min(H || panel.offsetHeight, Math.max(1, window.innerHeight - 110)) });
+  function putPanel(x, y, z) {
+    Object.assign(panel.style, { position: 'fixed', right: 'auto', bottom: 'auto', left: clamp(x, window.innerWidth - z.w) + 'px', top: clamp(y, window.innerHeight - z.h) + 'px' });
+  }
+  function place(W, H) {
+    const wrap = root.querySelector('.wrap'), vw = window.innerWidth, vh = window.innerHeight;
+    if (prefs.bx == null) Object.assign(wrap.style, { left: '', right: '', bottom: '' });
+    else { // held by its nearer side, so a longer label ("Filling…") grows inwards
+      const bw = btn.offsetWidth, x = unshare(prefs.bx, vw - bw), left = prefs.bx < 0.5;
+      Object.assign(wrap.style, { left: left ? x + 'px' : 'auto', right: left ? 'auto' : (vw - bw - x) + 'px', bottom: (vh - btn.offsetHeight - unshare(prefs.by, vh - btn.offsetHeight)) + 'px' });
+    }
+    const z = size(W, H);
+    if (prefs.px != null) putPanel(unshare(prefs.px, vw - z.w), unshare(prefs.py, vh - z.h), z);
+    else if (prefs.bx != null) { // next to the moved button: above it, below it, or beside it, wherever it fits
+      const b = btn.getBoundingClientRect(), up = b.top - z.h - 14;
+      const fits = up >= GAP || b.bottom + 14 + z.h <= vh - GAP;
+      const x = fits ? (prefs.bx < 0.5 ? b.left : b.right - z.w) : (prefs.bx < 0.5 ? b.right + 14 : b.left - z.w - 14);
+      putPanel(x, up >= GAP ? up : b.bottom + 14, z);
+    } else Object.assign(panel.style, { position: '', left: '', top: '', right: '', bottom: '' });
+  }
+  function savePanelAt(x, y, z) { prefs.px = share(x, window.innerWidth - z.w); prefs.py = share(y, window.innerHeight - z.h); }
+  function draggable(handle, box, moveTo) {
+    let dragged = false;
+    handle.addEventListener('pointerdown', e => {
+      dragged = false;
+      if (e.button !== 0 || (handle !== box && e.target.closest('button'))) return;
+      const b = box.getBoundingClientRect(), dx = e.clientX - b.left, dy = e.clientY - b.top, x0 = e.clientX, y0 = e.clientY, wrap = root.querySelector('.wrap');
+      const mv = ev => {
+        if (!dragged) {
+          if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return; // a plain click
+          dragged = true; wrap.classList.add('drag');
+          try { handle.setPointerCapture(e.pointerId); } catch (_) { /* ignore */ }
+        }
+        ev.preventDefault(); moveTo(ev.clientX - dx, ev.clientY - dy); applySize();
+      };
+      const up = () => {
+        ['pointermove', 'pointerup', 'pointercancel'].forEach((t, i) => window.removeEventListener(t, i ? up : mv, true));
+        wrap.classList.remove('drag'); if (dragged) savePrefs();
+      };
+      window.addEventListener('pointermove', mv, true); window.addEventListener('pointerup', up, true); window.addEventListener('pointercancel', up, true);
+    });
+    // letting go after a drag isn't a click
+    handle.addEventListener('click', e => { if (dragged) { dragged = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  }
+  window.addEventListener('resize', () => { if (host && host.isConnected) applySize(); });
 
   function ensure() {
     if (host && host.isConnected) return;
@@ -228,7 +283,7 @@
     root.innerHTML = `<style>${CSS}</style><div class="wrap">
       <div class="panel" role="dialog" aria-label="Job AI Fillout">
         <div class="grip" title="Drag to resize"></div>
-        <div class="head"><span class="ic">${ICON}</span><div class="tt"><div class="t1">Job AI Fillout</div><div class="t2"></div></div>
+        <div class="head" title="Drag to move. Double-click to put it back."><span class="ic">${ICON}</span><div class="tt"><div class="t1">Job AI Fillout</div><div class="t2"></div></div>
           <span class="busy"></span>
           <button class="hb" data-h="review" type="button" title="Review every field before you submit">Review</button>
           <button class="hb" data-h="settings" type="button" title="Settings">${GEAR}</button>
@@ -271,6 +326,10 @@
     titleEl = root.querySelector('.t1');
     subEl = root.querySelector('.t2');
     busyEl = root.querySelector('.busy');
+    draggable(btn, btn, (x, y) => { prefs.bx = share(x, window.innerWidth - btn.offsetWidth); prefs.by = share(y, window.innerHeight - btn.offsetHeight); });
+    const head = root.querySelector('.head');
+    draggable(head, panel, (x, y) => savePanelAt(x, y, size()));
+    head.addEventListener('dblclick', e => { if (e.target.closest('button')) return; ['px', 'py', 'bx', 'by'].forEach(k => { prefs[k] = null; }); applySize(); savePrefs(); });
     btn.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
       interacted = true; btn.classList.remove('pulse');
@@ -281,7 +340,11 @@
       e.preventDefault(); e.stopPropagation();
       const a = b.dataset.h;
       if (a === 'close') { panel.classList.remove('open'); return; }
-      if (a === 'min') { prefs.min = !prefs.min; applySize(); savePrefs(); return; }
+      if (a === 'min') { 
+        const r0 = panel.getBoundingClientRect(); prefs.min = !prefs.min; applySize();
+        if (prefs.px != null) { const z = size(); savePanelAt(r0.left, r0.top, z); applySize(); } // a moved panel keeps its header where it is
+        savePrefs(); return;
+      }
       if (JAA.chat) JAA.chat.onHeader(a);
     }));
     const send = () => { const v = input.value.trim(); if (!v) return; input.value = ''; autoGrow(); if (JAA.chat) JAA.chat.onUserText(v); };
@@ -294,13 +357,13 @@
       if (e.target === input && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
     ['keyup', 'keypress'].forEach(t => panel.addEventListener(t, e => e.stopPropagation()));
-    // resize from the top-left corner (the panel is anchored bottom-right)
+    // resize from the top-left corner (the bottom-right corner stays put)
     const grip = root.querySelector('.grip');
     grip.addEventListener('pointerdown', e => {
       e.preventDefault();
-      const x0 = e.clientX, y0 = e.clientY, w0 = panel.offsetWidth, h0 = panel.offsetHeight;
+      const x0 = e.clientX, y0 = e.clientY, w0 = panel.offsetWidth, h0 = panel.offsetHeight, r0 = panel.getBoundingClientRect();
       grip.setPointerCapture(e.pointerId);
-      const mv = ev => { prefs.w = w0 + (x0 - ev.clientX); prefs.h = h0 + (y0 - ev.clientY); applySize(); };
+      const mv = ev => { prefs.w = w0 + (x0 - ev.clientX); prefs.h = h0 + (y0 - ev.clientY); applySize(); if (prefs.px != null) { const z = size(); savePanelAt(r0.right - z.w, r0.bottom - z.h, z); applySize(); } };
       const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); savePrefs(); };
       grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up);
     });

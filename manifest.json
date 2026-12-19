@@ -141,6 +141,7 @@
       ],
       "js": [
         "lib/defaults.js",
+        "lib/schools.js",
         "lib/questions.js",
         "lib/match.js",
         "lib/jobdetect.js",

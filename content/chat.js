@@ -232,6 +232,7 @@
     } else {
       remember('bot', `Filled ${s.filled}${s.ai ? `, ${s.ai} by AI` : ''}, ${need} need you${stepTxt ? ` (${stepTxt})` : ''}.`);
     }
+    (st().items || []).filter(i => i.left).forEach(i => bot(`“${trunc(i.label, 50)}”: these aren't in this site's list, so I left them out: ${i.left.join(', ')}.`));
     if ((s.unstuck || []).length) bot(`These didn't stick after a retry (the site reset them), please fill them by hand: ${s.unstuck.map(x => '“' + trunc(x, 50) + '”').join(', ')}.`);
     if (JAA.steps) JAA.steps.record(s);
     updateCount();
@@ -295,6 +296,7 @@
       if (why) note = ` Not saved: ${why}.`;
       else if (s.rememberAnswers === false) note = ' (Remember my answers is off, so not saved.)';
       else { const n = await JAA.learn.saveField(f, item); note = n ? ' Saved to your answers for next time.' : ''; }
+      if (res.left && res.left.length) note += ` Not in this site's list: ${res.left.join(', ')}.`;
       bot(`✓ Filled “${trunc(item.label, 60)}”.${note}`);
       updateCount();
       askNext();
@@ -601,9 +603,20 @@
     // a pending question takes the reply directly ("Nashville, TN" answers "Location")
     if (current && current.kind === 'question' && current.answer && !current.noText) {
       if (current.options && current.options.length) {
-        const o = C.chooseOption(text, current.options.map(t => ({ text: t })));
-        if (o) { disableCard(current.card); return current.answer(o.text); }
+        const o = C.pickTyped(current.f, text, current.options);
+        if (o) { disableCard(current.card); return current.answer(o, text); }
+        // a self-ID answer that fits no option stays here: it isn't sent to the AI
+        if (isEeo(current.f) && /^\W*(please\s+)?(select|choose|pick|check|tick|mark|click|put|set|change|fill|answer|i am|i'm|im)\b(?!\W*(everything|all)?\W*$)/i.test(text)) {
+          me(`${trunc(current.item.label, 40)}: (typed)`);
+          return bot(`That doesn't match one of the choices, so I didn't select anything. The choices are: ${current.options.slice(0, 14).join('; ')}.`);
+        }
       } else if (looksLikeAnswer(text) && !/^\/?(help|review|next|skip|what'?s left|tailor)/i.test(text)) {
+        // "use the skills on my resume" is a request, not the answer itself
+        if (C.isSkills(current.f) && /\b(resume|cv|profile|my skills|fill)\b/i.test(text)) {
+          const list = C.skillsOf((await JAA.loadAll()).profile);
+          if (!list.length) { me(text); return bot('I don\'t have any skills saved for you. Add them in Settings → Profile, or type them here separated by commas.'); }
+          disableCard(current.card); return current.answer(list, text);
+        }
         disableCard(current.card); return current.answer(text);
       }
     }
@@ -643,6 +656,8 @@
     if (r.error && !r.text) { bubble.textContent = ''; bubble.appendChild(h('div', { class: 'err', text: r.error })); return; }
     bubble.textContent = r.text || (r.action ? 'Okay.' : '(no reply)');
     if (r.error) bubble.appendChild(h('div', { class: 'why', text: r.error }));
+    // the AI only talks; the page changes when its instruction arrives. Never let "Selected …" stand when nothing happened
+    if (!r.action && /^\W*(done|okay|ok|i('ve| have)?|all set)?\W*(just |now )?(selected|filled|changed|updated|set|checked|ticked|chose|chosen|marked|entered|added)\b/i.test(r.text || '')) bubble.appendChild(h('div', { class: 'err', text: 'Nothing was changed on the page: the AI\'s instruction didn\'t come through. Try again, or fill it on the page.' }));
     remember('bot', r.text || '');
     if (r.action) await applyAction(r.action);
   }

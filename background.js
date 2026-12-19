@@ -624,7 +624,7 @@ function draftPrompt(profile, ctx, settings) {
 function splitAction(text) {
   const t = stripThink(text);
   const i = t.search(/\n?\s*ACTION\s*:?\s*\{/);
-  if (i < 0) return { reply: t.trim(), action: null };
+  if (i < 0) return { reply: t.replace(/\n\s*ACTION\s*:?\s*$/, '').trim(), action: null }; // cut off before the instruction
   const reply = t.slice(0, i).trim();
   const m = t.slice(i).match(/\{[\s\S]*\}/);
   let action = null;

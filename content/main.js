@@ -174,7 +174,7 @@
         if (r && 'value' in r) {
           const res = await fillVerified(f, r.value, r.alts);
           if (res.ok) {
-            filled++; item.status = 'ok'; item.value = res.shown; item.source = r.source; item.ruleKey = r.key;
+            filled++; item.status = 'ok'; item.value = res.shown; if (res.left && res.left.length) item.left = res.left; item.source = r.source; item.ruleKey = r.key;
             // low confidence: an option guessed from the saved wording, or a saved answer to a similar question
             if (res.guessed && !r.eeo) { item.guessed = true; item.from = String(Array.isArray(r.value) ? r.value[0] : r.value).slice(0, 80); }
             if (r.weak) { item.weak = true; item.bankQ = String(r.bankQ || '').slice(0, 120); }
@@ -188,6 +188,9 @@
           if (f.options && f.options.length && C.isClosedYesNo(f.options)) {
             item.status = 'todo'; item.why = 'Couldn\'t match your answer to Yes/No — pick one'; C.mark(f, 'jaa-todo'); continue;
           }
+          // a school that isn't in the list: the AI would only pick a wrong one
+          if (res.school) { item.status = 'todo'; item.why = `Couldn't find "${String(r.value).slice(0, 60)}" in this list. Pick your school.`; C.mark(f, 'jaa-todo'); continue; }
+          if (f.kind === 'multi') { item.status = 'todo'; item.why = res.why; C.mark(f, 'jaa-todo'); continue; } // the AI can't add what the list doesn't have
           f.hint = r.value;
           pending.push({ f, item });
           continue;

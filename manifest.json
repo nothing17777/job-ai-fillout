@@ -148,6 +148,7 @@
         "lib/jobdetect.js",
         "content/core.js",
         "content/sites.js",
+        "content/rows.js",
         "content/ui.js",
         "content/triage.js",
         "content/suggest.js",

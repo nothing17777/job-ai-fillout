@@ -71,6 +71,10 @@
     return { ok: false, unstuck: true, why: 'Didn\'t stick: the site cleared or changed it (fill it by hand)' };
   }
   JAA.fillField = fillVerified;
+  // true for a value the site guessed by itself (your city from your internet connection), not one you typed
+  const typed = new WeakSet();
+  document.addEventListener('input', e => { if (e.isTrusted && e.target) typed.add(e.target); }, true);
+  const guessed = (adapter, f) => !!(adapter.sitePrefill && f.el && !typed.has(f.el) && adapter.sitePrefill(f));
   // Small models sometimes put another question's option under this id (seen live: a free-text "work from our
   // office?" answered with "No - I do not consent to receiving WhatsApp messages"). Free-text fields only.
   function borrowedOption(f, a, questions) {
@@ -105,6 +109,7 @@
         const note = adapter.note || (`${detectedName} detected. Trying a careful generic fill — review before you submit.`);
         adapter = Object.assign({}, JAA.sites.generic, {
           name: detectedName,
+          labelFor: adapter.labelFor, addsInline: adapter.addsInline,
           detectOnly: true,
           stub: true,
           note,
@@ -133,6 +138,10 @@
       data.tailored = await tailoredForThisJob();
       const info0 = (adapter.jobInfo ? adapter.jobInfo() : {}) || {};
       data.answerBank = prepareBank(data.answerBank, data.settings, info0.company);
+      if (JAA.rows && !/LinkedIn/.test(adapter.name)) {
+        JAA.ui.busy('Adding your jobs and schools…');
+        try { await JAA.rows.addAll(data.profile, JAA.fieldOn(data.settings, 'jobRows'), adapter); } catch (_) { /* fill the rows that are there */ }
+      }
       let fields = scan(adapter);
       if (!fields.length) {
         const msg = adapter.needsApplyPage && adapter.needsApplyPage()
@@ -166,10 +175,11 @@
           fields.push(...more);
         }
         const f = fields[i];
+        if (f.el && !f.el.isConnected) continue; // an earlier answer took it away ("I currently work here" hides "To")
         const item = { id: f.id, label: f.label || f.question || f.name, kind: f.kind, required: !!f.required, desc: f.desc || '' };
         if (items.length) JAA.ui.summary(live(), fields); // tick the previous field off
         items.push(item);
-        if (!data.settings.overwriteExisting && C.hasValue(f)) { kept++; item.status = 'kept'; continue; }
+        if (!data.settings.overwriteExisting && C.hasValue(f) && !guessed(adapter, f)) { kept++; item.status = 'kept'; continue; }
         const r = C.resolve(f, data);
         if (r && 'value' in r) {
           const res = await fillVerified(f, r.value, r.alts);
@@ -190,6 +200,8 @@
           }
           // a school that isn't in the list: the AI would only pick a wrong one
           if (res.school) { item.status = 'todo'; item.why = `Couldn't find "${String(r.value).slice(0, 60)}" in this list. Pick your school.`; C.mark(f, 'jaa-todo'); continue; }
+          if (r.alts && r.alts.same) { item.status = 'todo'; item.why = `"${String(r.value).slice(0, 60)}" isn't in this list`; C.mark(f, 'jaa-todo'); continue; } // only that exact one will do
+          if (f.kind === 'dateparts') { item.status = 'todo'; item.why = res.why; C.mark(f, 'jaa-todo'); continue; }
           if (f.kind === 'multi') { item.status = 'todo'; item.why = res.why; C.mark(f, 'jaa-todo'); continue; } // the AI can't add what the list doesn't have
           f.hint = r.value;
           pending.push({ f, item });
@@ -326,6 +338,25 @@
         for (const { f, item } of pending) {
           item.pendingAI = false;
           if (!item.status) { item.status = 'todo'; item.why = item.why || (llmError ? 'AI unavailable' : 'No answer found'); C.mark(f, 'jaa-todo'); }
+        }
+      }
+      // a guess the site wrote over your answer after we filled it
+      if (adapter.sitePrefill) for (const it of items) {
+        const f = it.status === 'ok' && it.source === 'rule' && fields.find(x => x.id === it.id);
+        if (!f || f.kind !== 'text' || !f.el) continue;
+        const again = () => { if (f.el.isConnected && f.el.value !== it.value && guessed(adapter, f)) return fillVerified(f, it.value); };
+        await again(); [1500, 4000, 8000].forEach(ms => setTimeout(again, ms)); // its guess can arrive late
+      }
+      if (adapter.fillSections && JAA.fieldOn(data.settings, 'jobRows')) {
+        JAA.ui.busy('Adding your jobs and schools…');
+        const made = await adapter.fillSections(data.profile, C).catch(() => []);
+        made.forEach((m, k) => { if (m.ok) filled++; items.push({ id: 's' + k, label: m.label, kind: 'section', required: !m.ok, status: m.ok ? 'ok' : 'todo', source: 'rule', value: m.ok ? 'added' : '', why: m.ok ? '' : 'It needs something more: finish it on the page and press Update' }); });
+      }
+      if (JAA.rows) {
+        const gone = await JAA.rows.clean().catch(() => []);
+        if (gone.length) {
+          for (let i = items.length - 1; i >= 0; i--) { const f = fields.find(x => x.id === items[i].id); if (f && f.el && !f.el.isConnected && items[i].status === 'todo') items.splice(i, 1); }
+          if (JAA.ui.add) JAA.ui.add('sys', `Not in this site's list, so I left ${gone.length > 1 ? 'them' : 'it'} out: ${gone.join(', ')}.`);
         }
       }
       lastRetryable = items.some(i => i.status === 'todo' && /AI|AI/.test(i.why || ''));

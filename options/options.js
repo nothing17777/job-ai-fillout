@@ -427,6 +427,7 @@ function renderResume() {
   $('resumeRemove').hidden = !r;
 }
 function mountImporter() {
+  JAA.linkedin.mount($('linkedinImport'), { onSaved: async () => { const all = await JAA.loadAll(); setProfile(all.profile); renderProfile(); $('saved').textContent = 'Profile updated from LinkedIn'; } });
   JAA.importer.mount($('importer'), {
     useAI: () => $('importAI').checked, // read when a file is imported
     onSaved: async () => { const all = await JAA.loadAll(); setProfile(all.profile); state.resume = all.resume; renderProfile(); renderResume(); $('saved').textContent = 'Profile updated from your resume'; }

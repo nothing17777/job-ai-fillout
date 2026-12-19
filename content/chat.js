@@ -598,8 +598,21 @@
     return !/\?\s*$/.test(text) && !/^(make|rewrite|change|what|why|how|can|could|would|please|help|set|update|explain|tell|write|draft|shorten|improve|fix|is|are|do|does|should)\b/i.test(text);
   }
 
+  // "I added another work experience, go fill it out": something to do, never an answer to type into the form
+  const isFillRequest = s => {
+    s = s.trim(); if (s.split(/\s+/).length > 16 || /\bfill (it|this|that)?( out| in)? ?(with|as)\b/i.test(s)) return false;
+    const what = '(it|this|them|that|these|those|rest|page|form|everything|all|out|in|experiences?|jobs?|education|schools?|sections?|fields?)';
+    return new RegExp('(^|[.,!;]|\\b(please|go|now|and|then|you|just|to))\\s*(re)?fill\\b.{0,30}\\b' + what + '\\b', 'i').test(s) ||
+      new RegExp('^(please |can you |could you |now |ok |go )*(complete|finish|do) (the |my )?' + what + '( (page|form|one|section|too|now|please))*\\W*$', 'i').test(s) ||
+      /^(please |can you |could you |go )*add (the |my |all |another |more |other )*(work )?(experiences?|jobs?|education|schools?|websites?|languages?|certifications?)\b/i.test(s);
+  };
   async function onUserText(text) {
     ui().interacted();
+    if (isFillRequest(text) && !(current && current.f && C.isSkills(current.f)) && JAA.run) {
+      me(text); if (current && current.card) disableCard(current.card);
+      bot('On it: filling everything on this page that\'s still empty.');
+      return JAA.run({ retry: true, source: 'chat' });
+    }
     // a pending question takes the reply directly ("Nashville, TN" answers "Location")
     if (current && current.kind === 'question' && current.answer && !current.noText) {
       if (current.options && current.options.length) {

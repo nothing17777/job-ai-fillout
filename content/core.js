@@ -147,13 +147,21 @@
     const first = els[0];
     const fs = first.closest('fieldset');
     if (fs) {
-      const lg = fs.querySelector('legend');
-      if (lg && textOf(lg)) return { text: cleanLabel(textOf(lg)), container: fs };
+      const lg = fs.querySelector('legend'); // a legend over several questions is a section title
+      const alone = Array.from(fs.querySelectorAll(CONTROL_SEL)).every(c => c.type === 'hidden' || c.getAttribute('aria-hidden') === 'true' || els.includes(c));
+      if (lg && textOf(lg) && (alone || /\?/.test(textOf(lg)))) return { text: cleanLabel(textOf(lg)), container: fs };
     }
     const rg = first.closest('[role="radiogroup"], [role="group"]');
     if (rg) {
       const t = labelById(rg) || rg.getAttribute('aria-label');
       if (t) return { text: cleanLabel(t), container: rg };
+    }
+    // the question's own <label> or <legend>, right above its choices
+    const own = els.map(e => e.id).filter(Boolean), opt = new Set(els.map(e => norm(optionText(e))));
+    for (let box = first.parentElement, d = 0; box && d < 7; box = box.parentElement, d++) {
+      if (Array.from(box.querySelectorAll(CONTROL_SEL)).some(c => c.type !== 'hidden' && c.getAttribute('aria-hidden') !== 'true' && !els.includes(c))) break;
+      const l = Array.from(box.querySelectorAll('label, legend')).find(x => !own.includes(x.htmlFor) && !els.some(c => x.contains(c)) && textOf(x).length > 3 && !opt.has(norm(textOf(x))) && (x.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING));
+      if (l) return { text: cleanLabel(textOf(l)), container: box };
     }
     const bt = boxLabel(first, els);
     const optSet = new Set(els.map(e => norm(optionText(e))));
@@ -208,6 +216,15 @@
     return null;
   }
 
+  // A trap for robots ("Please leave this field blank"): filling it can get the whole application thrown away.
+  const TRAP = /\b(leave|keep) (this|it|the)?( field| box| input)?\s*(blank|empty)\b|\bdo not (fill|complete|enter anything)|\bdon'?t fill|\bif you('re| are) (a )?human\b|\bhoney ?pot\b/i;
+  function isTrap(el) {
+    if (!/^(INPUT|TEXTAREA)$/.test(el.tagName) || /^(file|radio|checkbox)$/.test(el.type)) return false;
+    if (/honey[-_ ]?pot|^hp[-_]|[-_]hp$/i.test((el.name || '') + '\n' + (el.id || ''))) return true;
+    const wrap = el.closest('label'), l = el.id && ownerDoc(el).querySelector('label[for="' + CSS.escape(el.id) + '"]');
+    return TRAP.test([labelById(el), wrap && textOf(wrap), l && textOf(l), el.getAttribute('aria-label'), el.placeholder].filter(Boolean).join(' '));
+  }
+
   /* ---------------- collect ---------------- */
   function collect(root, adapter) {
     root = root || document;
@@ -216,13 +233,14 @@
     let n = 0;
     const push = f => { f.id = 'f' + (n++); if (f.el && !f.desc) f.desc = describe(f.el); fields.push(f); };
     // sites that aren't built in: also look inside open shadow roots (custom elements), best effort
-    const deep = adapter && adapter.generic && JAA.jobDetect;
+    const deep = adapter && (adapter.generic || adapter.deep) && JAA.jobDetect;
     const controls = deep ? JAA.jobDetect.deepAll(root, CONTROL_SEL) : Array.from(root.querySelectorAll(CONTROL_SEL));
     for (const el of controls) {
       if (seen.has(el) || el.disabled) continue;
       // react-select & co. render aria-hidden "requiredInput" helpers: not real questions
       if (el.getAttribute('aria-hidden') === 'true' && el.type !== 'file') { seen.add(el); continue; }
       if (adapter && adapter.ignore && adapter.ignore(el)) continue;
+      if (isTrap(el)) { seen.add(el); continue; }
       const tag = el.tagName;
       const type = (el.getAttribute('type') || (tag === 'INPUT' ? 'text' : tag.toLowerCase())).toLowerCase();
       const base = { name: el.name || '', idAttr: el.id || '', autocomplete: (el.getAttribute('autocomplete') || '').toLowerCase(), required: el.required || el.getAttribute('aria-required') === 'true' };
@@ -296,7 +314,7 @@
     switch (f.kind) {
       case 'text': case 'textarea':
         if (f.ariaTextbox) return !!(f.el.innerText || f.el.textContent || '').trim();
-        return !!f.el.value.trim();
+        return !!f.el.value.trim() && !(f.el.type === 'tel' && /^\+\d{1,3}$/.test(f.el.value.trim())); // a phone box with only the country code is empty
       case 'select': return f.el.selectedIndex > 0 || (!!f.el.value && f.options.some(o => o.value === f.el.value));
       case 'radio': case 'checkboxGroup': return f.els.some(e => e.checked);
       case 'checkbox': return f.el.checked;
@@ -308,6 +326,7 @@
       case 'buttons': return f.options.some(o => o.el.getAttribute('aria-pressed') === 'true' || /active|selected/i.test(o.el.className));
       case 'listbutton': return !!readValue(f);
       case 'multi': return multiPicked(f.el).length > 0;
+      case 'dateparts': return !!readDate(f);
       default: return false;
     }
   }
@@ -334,6 +353,7 @@
       case 'checkbox': return f.el.checked ? 'Yes' : (f.question ? 'No' : '');
       case 'combobox': return comboValue(f.el);
       case 'multi': return multiPicked(f.el).join(', ');
+      case 'dateparts': return readDate(f);
       case 'buttons': { const o = f.options.find(x => x.el.getAttribute('aria-pressed') === 'true' || /active|selected|checked/i.test(x.el.className)); return o ? o.text : ''; }
       case 'listbutton': { const t = textOf(f.el); return /^(select( one| an option| an answer)?|choose( one| an option)?|please (select|choose)( one| an option)?|--+|-|none selected|no selection)\s*(\u2026|\.\.\.)?$/i.test(t) ? '' : t; }
       case 'file': return f.el.files && f.el.files.length ? f.el.files[0].name : '';
@@ -345,6 +365,7 @@
     const actual = readValue(f);
     if (f.kind === 'checkbox') return (shown === 'checked') === !!f.el.checked;
     if (!actual) return false;
+    if (f.kind === 'dateparts') return actual === shown;
     if (f.kind === 'multi') return true; // fill() only reports what it saw selected
     if (shown == null || shown === '') return true;
     const a = norm(actual), e = norm(shown);
@@ -387,15 +408,22 @@
   function chooseOption(value, options, alts) {
     lastMatch = '';
     if (value == null || !options || !options.length) return null;
+    // "United States" is never "United States Minor Outlying Islands"
+    if (!/outlying/i.test(String(value)) && options.some(o => /minor outlying/i.test(o.text))) { options = options.filter(o => !/minor outlying/i.test(o.text)); if (!options.length) return null; }
     const hit = (o, how) => { lastMatch = how; return o; };
     // schools: the same school written another way, never a different campus (lib/schools.js)
     if (alts && alts.school && !isClosedYesNo(options)) {
       const m = JAA.schools.match(value, options, alts.location) || (alts.last ? JAA.schools.other(options) : null);
       return m ? hit(options[m.index], m.level === 'same' ? 'exact' : 'fuzzy') : null;
     }
+    if (alts && alts.same) { const o = options.find(x => norm(x.text) === norm(value)) || options.find(x => alts.same(x.text)); return o ? hit(o, 'exact') : null; }
     const strict = !!(alts && alts.strict);
     const v = norm(value);
     const texts = options.map(o => norm(o.text));
+    if (alts && alts.first) {
+      const l = texts.map((t, k) => [t, k]).filter(x => alts.first(x[0])), b = l.find(x => x[0].includes(v)) || l.find(x => !/\b(high school|associate|bachelor|master|doctora|ph ?d|ged)/.test(x[0]));
+      if (b) return hit(options[b[1]], 'exact');
+    }
     let i = texts.indexOf(v);
     if (i >= 0) return hit(options[i], 'exact');
     // A decline answer maps only to the form's decline option, before any alternative can match.
@@ -496,7 +524,15 @@
    * of your work history). Forms with one plain education block get the highest degree as before. */
   const EDU_IDX = /(?:^|[^a-z])(?:school|degree|discipline|field[-_]?of[-_]?study|major|start[-_]?(?:month|year|date)|end[-_]?(?:month|year|date))--(\d+)\b/i;
   const JOB_IDX = /(?:^|[^a-z])(?:company[-_]?name|employer|job[-_]?title|title|position)--(\d+)\b/i;
+  // "Summer 2026" has no month: forms that ask for one get June to August, marked as a guess
+  const SEASON = { spring: [1, 5], summer: [6, 8], fall: [9, 12], autumn: [9, 12], winter: [1, 3] };
+  function whenOf(v, isEnd) {
+    const w = JAA.parseWhen(v); if (!w || w.present || w.m) return w;
+    const s = String(v).toLowerCase().match(/\b(spring|summer|fall|autumn|winter)\b/);
+    return s ? { y: w.y, m: SEASON[s[1]][isEnd ? 1 : 0], guessed: true } : w;
+  }
   function entryIndex(f, kind) {
+    const at = JAA.rows ? JAA.rows.index(f, kind) : -1; if (at >= 0) return at;
     const s = String(f.idAttr || '') + ' ' + String(f.name || '');
     const wd = kind === 'edu' ? /\beducation-(\d+)--/i : /\bworkExperience-(\d+)--/i;
     let m = s.match(wd);
@@ -576,7 +612,49 @@
   // "React.js" = "React", "Python (Programming Language)" = "Python", but "C" is not "C++"
   const skillKey = s => String(s).toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/(\w)[. ]?js\b/g, '$1').replace(/[^a-z0-9+#]+/g, ' ').trim().replace(/([^s+#])s$/, '$1');
   const sameSkill = (want, text) => { const k = skillKey(want), inside = (String(text).match(/\(([^)]*)\)/) || [])[1]; return skillKey(text) === k || (!!inside && skillKey(inside) === k); };
+  // a degree you haven't finished: forms that tell them apart get "Degree in progress" / "Attendance", never the finished degree
+  const IN_PROGRESS = /\bin progress\b|\bcurrently (enrolled|attending|pursuing)\b/, ATTENDED = /^attend(ance|ed)\b|\bno degree\b|\bsome (college|university)\b|\bnot completed\b|\bincomplete\b/;
+  function eduEntry(p, f) { const k = entryIndex(f, 'edu'); return eduOrder(p)[k < 0 ? 0 : k] || {}; }
+  function degreeVal(p, f) { const v = eduVal(p, f, 'degree'); return v || (entryIndex(f, 'edu') >= 0 && eduEntry(p, f).status === 'attended' ? 'Attended (no degree)' : ''); }
+  function degreeAlts(v, p, f) {
+    const a = DEGREE_ALTS(v).slice(), st = p && f ? eduEntry(p, f).status : '', attended = t => ATTENDED.test(t) && !IN_PROGRESS.test(t);
+    if (st === 'in progress') a.first = t => IN_PROGRESS.test(t);
+    if (st === 'attended') a.first = attended;
+    if (v === 'Attended (no degree)') a.same = t => attended(norm(t));
+    return a;
+  }
+  const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  // when this entry's job or school began / ended, as written in your profile ('' for a job you still have)
+  function rowWhen(p, f, end) {
+    const j = jobAt(p, f), e = j || eduEntry(p, f), v = (end ? e.end : e.start) || '';
+    return end && JAA.isPresentEnd(v) ? '' : v;
+  }
+  const guessDay = (v, p, f) => { const a = []; a.guess = !!f && f.inputType === 'date'; return a; };
+  function rowDate(p, f, end) {
+    if (!jobAt(p, f) && entryIndex(f, 'edu') < 0) return null;
+    return dateText(rowWhen(p, f, end), end, f);
+  }
+  // written the way the box wants it; '' when your profile doesn't say the month it asks for
+  function dateText(v, end, f) {
+    const w = whenOf(v, end); if (!w || !w.y) return v;
+    if (f.kind === 'dateparts') return v;
+    const hint = String((f.el && (f.el.placeholder || f.el.getAttribute('aria-placeholder'))) || ''), mm = String(w.m).padStart(2, '0');
+    if (f.inputType === 'month') return w.m ? w.y + '-' + mm : '';
+    if (/^mm\s*\/\s*y{2,4}$/i.test(hint)) return w.m ? mm + '/' + (/yyyy/i.test(hint) ? w.y : String(w.y).slice(2)) : '';
+    if (/^y{4}$/i.test(hint) || f.inputType === 'number') return String(w.y);
+    if (f.inputType === 'date') return w.m ? `${w.y}-${mm}-01` : ''; // your profile has no day: the 1st, marked to check
+    if (/d{1,2}/i.test(hint) && /y{2}/i.test(hint)) return ''; // needs the exact day
+    return v;
+  }
+  const rowName = kind => (p, f) => { const v = JAA.rows ? JAA.rows.entry(p, f, kind) : null; return v == null ? null : v; };
+  const sameAlts = fn => v => { const a = []; a.same = t => JAA.rows[fn](v, t); return a; };
+  const langOf = (p, f) => { const n = rowName('lang')(p, f); return n && (p.languages || []).map(JAA.rows.parseLang).find(l => l.name === n); };
   const RULES = [
+    ['certName', /^(certification|certificate|license)s?( or license)?( name)?$/, rowName('cert'), { noLLM: true, alts: sameAlts('sameCert') }],
+    ['certDetail', /^((certification|certificate|license) (number|id)|(issue[d]?|expiration|expiry|expired?) date|issued|expires|expiration)$/, () => '', { noLLM: true }],
+    ['langName', /^languages?( name)?$/, rowName('lang'), { noLLM: true, alts: sameAlts('sameLang') }],
+    ['langFluent', /^(i am fluent in this language|fluent|native( speaker| language)?)$/, (p, f) => { const l = langOf(p, f); return l && l.level ? (JAA.rows.FLUENT.test(l.level) ? 'Yes' : 'No') : ''; }, { noLLM: true }],
+    ['langLevel', /^(comprehension|overall|reading|speaking|writing|listening|proficiency|fluency)( (level|proficiency))?$/, (p, f) => { const l = langOf(p, f); return l ? l.level : null; }, { noLLM: true, alts: v => (JAA.rows.FLUENT.test(v) ? [/\bnative\b|\bfluent\b|\bbilingual\b/, /\badvanced\b|\bexpert\b/] : []) }],
     ['consent', /\b(consent|i agree|agree to|acknowledge|terms (and|&) conditions|privacy (policy|notice)|arbitrat\w*|text messages?|sms|ai policy|attest\w*|certif(y|ication))\b/, () => null, { never: true, why: 'Consent / agreement: read it and answer yourself.' }],
     ['botCheck', /\b(not a bot|auto ?apply|auto ?applying|encoded|decode|secret)\b/, () => null, { never: true, why: 'Anti-bot / skills check: answer this one yourself.' }],
     ['personal', /\b(pet|pets|dog s|cat s|spouse|wife|husband|children|kids|religio\w*|political)\b/, () => null, { never: true, why: 'Personal question unrelated to the job: answer it yourself (never stored).' }],
@@ -591,6 +669,7 @@
     ['phone', /\b(phone|mobile|cell|telephone)\b/, p => p.phone, { short: true, noLLM: true }],
     ['linkedin', /\blinked ?in\b/, p => p.linkedin, { short: true, noLLM: true }],
     ['github', /\bgit ?hub\b/, p => p.github, { short: true, noLLM: true }],
+    ['webLink', /^(url|website|web address|website url|link)$/, (p, f) => { const v = rowName('web')(p, f); return v == null ? p.portfolio || p.website : v; }, { short: true, noLLM: true }],
     ['portfolio', /\b(portfolio|personal (web ?site|site)|web ?site|blog)\b/, p => p.portfolio || p.website, { short: true, noLLM: true }],
     ['twitter', /\b(twitter|x com)\b/, () => '', { short: true, noLLM: true }],
     ['pronouns', /\bpronoun/, p => p.pronouns, { short: true, noLLM: true, eeo: true }],
@@ -609,11 +688,14 @@
     ['currentTitle', /\b(current (job )?title|current (role|position)|job title|^title$|most recent (job )?title)\b/, (p, f) => nowJob(p, f, 'title'), { short: true, noLLM: true }],
     ['currentEmployer', /\b(current (company|employer)|most recent (company|employer)|^company( name)?$|^employer$|^org(anization)?$)\b/, (p, f) => nowJob(p, f, 'company'), { short: true }],
     ['jobDescription', /^((role|job|position) )?description$|^(responsibilities|duties|role description|description of (duties|responsibilities))$/, (p, f) => { const j = jobAt(p, f); return j ? (j.bullets || []).map(b => '• ' + b).join('\n') : null; }, { short: true }],
-    ['eduMonth', /\b(start|end)( date)? month\b/, () => '', { short: true, noLLM: true }],
-    ['eduStartYear', /\bstart( date)? year\b|\bstart year\b|\bfirst year attended\b/, (p, f) => eduVal(p, f, 'startYear'), { short: true }],
-    ['eduEndYear', /\b(end( date)? year|graduation (year|date)|year of graduation|grad year|last year attended)\b/, (p, f) => eduVal(p, f, 'endYear'), { short: true }],
-    ['school', /\b(school|university|college|institution)( name)?\b/, (p, f, L) => (/\bhigh school\b/.test(L) && !/\b(universit|college)/.test(L) ? highSchool(p) : eduVal(p, f, 'school')), { school: true }],
-    ['degree', /^(degree|highest (level of )?(education|degree)|education level|level of education)\b/, (p, f) => eduVal(p, f, 'degree'), { short: true, alts: DEGREE_ALTS }],
+    ['jobCurrent', /^(i )?(currently|still|presently) work(ing)? (here|in this role|at this company)\b|^(this is my )?current (job|role|position)$/, (p, f) => { const j = jobAt(p, f); return !j ? null : j.title || j.company ? (j.current || JAA.isPresentEnd(j.end) ? 'Yes' : 'No') : ''; }, { short: true }],
+    ['jobStart', /^(from|start( date)?)$/, (p, f) => rowDate(p, f, false), { short: true, alts: guessDay }],
+    ['jobEnd', /^(to|end( date)?|to actual or expected)$/, (p, f) => rowDate(p, f, true), { short: true, alts: guessDay }],
+    ['eduMonth', /\b(start|end)( date)? month\b/, (p, f, L) => { const end = /\bend\b/.test(L), w = whenOf(rowWhen(p, f, end), end); return w && w.m ? MONTH_NAMES[w.m - 1] : ''; }, { short: true, noLLM: true, alts: v => [new RegExp('^(' + v.slice(0, 3) + '|0?' + (MONTH_NAMES.indexOf(v) + 1) + '$)', 'i')] }],
+    ['eduStartYear', /\bstart( date)? year\b|\bstart year\b|\bfirst year attended\b/, (p, f) => jobAt(p, f) ? yearOf(jobAt(p, f).start) : eduVal(p, f, 'startYear'), { short: true }],
+    ['eduEndYear', /\b(end( date)? year|graduation (year|date)|year of graduation|grad year|last year attended)\b/, (p, f) => jobAt(p, f) ? yearOf(jobAt(p, f).end) : eduVal(p, f, 'endYear'), { short: true }],
+    ['school', /\b(school|university|college|institution)( name)?\b/, (p, f, L) => hasYesNo(f) || /^(are|is|do|does|did|have|has|will|were|can) /.test(L) ? null : (/\bhigh school\b/.test(L) && !/\b(universit|college)/.test(L) ? highSchool(p) : eduVal(p, f, 'school')), { school: true }],
+    ['degree', /^(degree|highest (level of )?(education|degree)|education level|level of education)\b/, degreeVal, { short: true, alts: degreeAlts }],
     ['discipline', /\b(discipline|field of study|major|area of study)\b/, (p, f) => eduVal(p, f, 'field'), { short: true }],
     ['skills', SKILLS_LABEL, (p, f) => { const s = skillsOf(p); return s.length ? (f.kind === 'multi' ? s : f.kind === 'text' || f.kind === 'textarea' ? s.join(', ') : null) : ''; }, { short: true }],
     ['yearsExperience', /\byears of (relevant |professional |work )?experience\b/, p => p.yearsExperience],
@@ -694,8 +776,9 @@
   }
 
   // Alternatives for a rule's value; EEO rules get strict matching (see chooseOption).
-  function altsFor(r, v) {
-    const a = (r.flags.alts ? r.flags.alts(String(v)) : []).slice();
+  function altsFor(r, v, p, f) {
+    const src = r.flags.alts ? r.flags.alts(String(v), p, f) : [], a = src.slice();
+    if (src.same) a.same = src.same; if (src.first) a.first = src.first; if (src.guess) a.guess = true;
     if (r.flags.eeo) a.strict = true;
     if (r.flags.school) a.school = true;
     return a;
@@ -731,7 +814,8 @@
       return on('coverLetter') ? { skip: 'Cover letter: I can write one from your resume (fact-checked) — Resume tab, or the button below.', cover: true } : OFF;
     }
     const bankOn = on('bank');
-    const r0 = ruleFor(f.kind === 'checkbox' && f.question ? Object.assign({}, f, { label: f.question }) : f) ||
+    const own = f.kind === 'checkbox' ? ruleFor(Object.assign({}, f, { name: '', idAttr: '' })) : null, plain = !!own && /^(jobCurrent|langFluent)$/.test(own.key); // boxes that say it all themselves
+    const r0 = plain ? own : ruleFor(f.kind === 'checkbox' && f.question ? Object.assign({}, f, { label: f.question }) : f) ||
       // "Please check one of the boxes below": the choices say it's the disability form
       ((f.options || []).filter(o => /\bdisabilit/.test(norm(o.text))).length >= 2 ? ruleFor(Object.assign({}, f, { label: 'Disability status' })) : null);
     if (r0 && !r0.flags.never && !on(r0.key)) return OFF;
@@ -741,13 +825,13 @@
     if ((r0 && r0.flags.eeo) || isEeoField(f)) {
       const v = r0 && r0.flags.eeo ? r0.fn(p, f, r0.L) : '';
       if (v === '' || v == null) return { missing: r0 && r0.flags.eeo ? r0.key : 'eeo', noLLM: true, eeo: true, why: 'Voluntary self-identification: not set in your profile, so it\'s yours to answer (or set it in Settings → Profile).' };
-      return { value: v, source: 'rule', key: r0.key, alts: altsFor(r0, v), eeo: true };
+      return { value: v, source: 'rule', key: r0.key, alts: altsFor(r0, v, p, f), eeo: true };
     }
     // consent worded in the answer choices ("Yes - I consent to receiving SMS…") is the user's to give too
     if ((f.options || []).some(o => /\b(i|we) (hereby |do not |don t |do )?(consent|agree|opt in|authorize)\b/.test(norm(o.text)))) return { skip: 'Consent / agreement: read it and answer yourself.' };
     const strong = bankOn && bankMatch(label, data.answerBank, 0.85);
     if (strong) return { value: strong.answer, source: 'bank', key: 'bank: ' + strong.q, alts: schoolAlts(f, strong.answer, undefined, p) };
-    if (f.kind === 'checkbox' && !f.question) {
+    if (f.kind === 'checkbox' && !f.question && !plain) {
       // a lone checkbox is usually a consent/terms box: leave it for the user to read
       return { skip: 'Checkbox (consent/terms?): review and tick it yourself.' };
     }
@@ -757,7 +841,7 @@
       const v = r.fn(p, f, r.L);
       if (v === '' || v === undefined) return { missing: r.key, noLLM: true }; // not in profile: the user fills it
       if (v !== null) {
-        return { value: v, source: 'rule', key: r.key, alts: schoolAlts(f, v, altsFor(r, v), p), eeo: !!r.flags.eeo };
+        return { value: v, source: 'rule', key: r.key, alts: schoolAlts(f, v, altsFor(r, v, p, f), p), eeo: !!r.flags.eeo };
       }
       // v === null: the rule chose not to answer (e.g. non-US work authorization); fall through
     }
@@ -783,6 +867,24 @@
     setNativeValue(el, v);
     fire(el, 'input');
     fire(el, 'change');
+  }
+  // one key at a time, for boxes with an input mask ("MM/YYYY")
+  async function typeKeys(el, v) {
+    for (let n = 0; n < 3 && el.value !== String(v); n++) {
+      try { el.focus({ preventScroll: true }); el.select(); } catch (_) { /* ignore */ }
+      if (el.value) ownerDoc(el).execCommand('delete');
+      await sleep(40 + n * 120);
+      await keysInto(el, v);
+      await sleep(60);
+    }
+    leave(el); await sleep(60);
+    return el.value === String(v);
+  }
+  async function keysInto(el, v) {
+    for (const c of String(v)) {
+      const k = { key: c, code: /\d/.test(c) ? 'Digit' + c : '', keyCode: c.charCodeAt(0), which: c.charCodeAt(0) };
+      fire(el, 'keydown', k); ownerDoc(el).execCommand('insertText', false, c); fire(el, 'keyup', k); await sleep(15);
+    }
   }
   function leave(el) { fire(el, 'focusout'); fire(el, 'blur', { bubbles: false }); try { el.blur(); } catch (_) { /* ignore */ } }
 
@@ -942,6 +1044,46 @@
     return { ok: true, shown: pick.text, match: how, guessed: GUESS.has(how) };
   }
 
+  /* Workday dates: separate Month / Day / Year boxes (role="spinbutton") shown as one "MM/YYYY". */
+  const partOf = el => { const v = String(el.value || el.getAttribute('aria-valuenow') || '').trim(); return /^\d+$/.test(v) && +v > 0 ? +v : 0; };
+  // "11/2026", "11/05/2026" or "2026"; '' until every box has a number
+  function readDate(f) {
+    const n = ['month', 'day', 'year'].filter(k => f.parts[k]).map(k => [k, partOf(f.parts[k])]);
+    return n.every(x => x[1]) ? n.map(([k, v]) => k === 'year' ? String(v) : String(v).padStart(2, '0')).join('/') : '';
+  }
+  async function setPart(el, n, width) {
+    const ok = async () => { await sleep(60); return partOf(el) === n; };
+    const text = String(n).padStart(width, '0');
+    try { el.focus({ preventScroll: true }); } catch (_) { /* ignore */ }
+    if (await ok()) return true;
+    typeInto(el, text); if (await ok()) { leave(el); if (await ok()) return true; }
+    // as if typed
+    try { el.focus({ preventScroll: true }); el.select(); ownerDoc(el).execCommand('insertText', false, text); } catch (_) { /* ignore */ }
+    if (await ok()) { leave(el); if (await ok()) return true; }
+    // the arrow keys always work on these boxes: step up or down to the number
+    el.focus({ preventScroll: true });
+    for (let i = 0, last = -1, stuck = 0; i < 130 && partOf(el) !== n && stuck < 3; i++) {
+      const now = partOf(el), k = now && now > n ? 'ArrowDown' : 'ArrowUp', o = { key: k, code: k, keyCode: k === 'ArrowUp' ? 38 : 40, which: k === 'ArrowUp' ? 38 : 40 };
+      fire(el, 'keydown', o); fire(el, 'keyup', o); await sleep(25);
+      stuck = partOf(el) === last ? stuck + 1 : 0; last = partOf(el);
+    }
+    leave(el);
+    return ok();
+  }
+  async function fillDate(f, value) {
+    let w = null, day = 0, m;
+    const s = String(value || '').trim();
+    if ((m = s.match(/^(\d{4})-(\d\d?)-(\d\d?)$/))) { w = { y: +m[1], m: +m[2] }; day = +m[3]; }
+    else if ((m = s.match(/^(\d\d?)\/(\d\d?)\/(\d{4})$/))) { w = { y: +m[3], m: +m[1] }; day = +m[2]; }
+    else w = whenOf(s, /^(to|end)\b/.test(norm(f.label)));
+    if (!w || !w.y) return { ok: false, why: `"${s.slice(0, 40)}" isn't a date I can read. Use month and year, like 03/2026` };
+    if (f.parts.month && !w.m) return { ok: false, why: `Your profile only says ${w.y}: which month?` };
+    if (f.parts.day && !day) return { ok: false, why: 'This one needs the day too, like 03/15/2026' };
+    for (const [k, n, width] of [['month', w.m, 2], ['day', day, 2], ['year', w.y, 4]]) if (f.parts[k]) await setPart(f.parts[k], n, width);
+    const shown = ['month', 'day', 'year'].filter(k => f.parts[k]).map(k => k === 'year' ? String(w.y) : String(k === 'month' ? w.m : day).padStart(2, '0')).join('/');
+    return { ok: true, shown, guessed: !!w.guessed };
+  }
+
   // Search each value (Enter runs the search), then tick the matching result. Nothing close in the list = left out.
   async function fillMulti(f, value, alts) {
     const input = f.el, doc = ownerDoc(input), skills = isSkills(f);
@@ -1096,6 +1238,7 @@
       case 'text': case 'textarea': {
         let v = Array.isArray(value) ? value.join(', ') : String(value);
         if (f.inputType === 'number') { const m = v.match(/-?\d+(\.\d+)?/); if (!m) return { ok: false, why: 'Not a number' }; v = m[0]; }
+        if (f.inputType === 'tel' && /^\+\d{1,3}$/.test(f.el.value.trim()) && !/^\+/.test(v)) v = f.el.value.trim() + ' ' + v; // keep the country code, or 310… is read as +31
         if (f.inputType === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return { ok: false, why: 'Needs a date (YYYY-MM-DD)' };
         if (f.el.maxLength > 0 && v.length > f.el.maxLength) v = v.slice(0, f.el.maxLength);
         if (f.ariaTextbox) {
@@ -1110,7 +1253,7 @@
           if (o) v = o.text;
         }
         typeInto(f.el, v); leave(f.el);
-        return { ok: true, shown: v };
+        return { ok: true, shown: v, guessed: !!(alts && alts.guess) };
       }
       case 'select': {
         const o = chooseOption(Array.isArray(value) ? value[0] : value, f.options, last);
@@ -1151,6 +1294,8 @@
       }
       case 'combobox':
         return fillCombobox(f, Array.isArray(value) ? value[0] : String(value), alts);
+      case 'dateparts':
+        return fillDate(f, Array.isArray(value) ? value[0] : value);
       case 'multi':
         return fillMulti(f, value, alts);
       case 'listbutton':
@@ -1220,5 +1365,5 @@
     setTimeout(() => t.classList.remove('jaa-flash'), 2200);
   }
 
-  JAA.core = { pickTyped, isSkills, skillsOf, isEeoField, pickTailored, readValue, verify, peekOptions, flash, describe, highlightTarget, comboControl, norm, similarity, cleanLabel, textOf, sleep, isVisible, collect, hasValue, chooseOption, isClosedYesNo, yesNoIntent, resolve, ruleFor, bankMatch, fill, mark, clearMarks, blockSubmits, isFilling, safeClick, isLocationAutocomplete, RULES, entryIndex, eduVal, jobAt };
+  JAA.core = { eduOrder, dateText, typeInto, typeKeys, leave, labelForControl, pickTyped, isSkills, skillsOf, isEeoField, pickTailored, readValue, verify, peekOptions, flash, describe, highlightTarget, comboControl, norm, similarity, cleanLabel, textOf, sleep, isVisible, collect, hasValue, chooseOption, isClosedYesNo, yesNoIntent, resolve, ruleFor, bankMatch, fill, mark, clearMarks, blockSubmits, isFilling, safeClick, isLocationAutocomplete, RULES, entryIndex, eduVal, jobAt };
 })();

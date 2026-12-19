@@ -41,6 +41,8 @@
     }
     return null;
   }
+  // the closest box of this kind, when this is its only question (a section around many would name them all the same)
+  const oneBox = (el, sel) => { const b = el.closest(sel); return b && Array.from(b.querySelectorAll('input:not([type=hidden]), select, textarea')).every(x => x === el || (x.name && x.name === el.name) || x.getAttribute('aria-hidden') === 'true') ? b : null; };
   const commonIgnore = el =>
     !!el.closest('#jaa-host') ||
     /recaptcha|hcaptcha|captcha/i.test(el.name + ' ' + el.id + ' ' + (el.className || '')) ||
@@ -132,14 +134,17 @@
   // dropdowns are <button aria-haspopup="listbox">. Sign-in / account creation pages are
   // left to the user. We fill the visible step only; the user presses "Save and Continue".
   const WD_ACCOUNT = '[data-automation-id="createAccountLink"], [data-automation-id="createAccountSubmitButton"], [data-automation-id="signInSubmitButton"], [data-automation-id="signInContent"], input[data-automation-id="password"], input[type="password"]';
+  // the Month / Day / Year boxes of one date (they share a label, and together are one answer)
+  const WD_PART = el => { const m = (el.tagName === 'INPUT' ? (el.getAttribute('data-automation-id') || '') + ' ' + (el.id || '') : '').match(/dateSection(Month|Day|Year)/); return m ? m[1].toLowerCase() : ''; };
   const workday = {
+    addsInline: true, // "Add" opens the entry on the page itself
     name: 'Workday',
     match: l => /(^|\.)myworkdayjobs\.com$|(^|\.)myworkday\.com$|(^|\.)myworkdaysite\.com$/.test(l.hostname),
     formRoot: () => q('[data-automation-id="applyFlowPage"]') || q('main form') || q('[data-automation-id*="Page" i]') || document,
     accountPage: () => !!q(WD_ACCOUNT),
     accountNote: 'This is the Workday sign-in / create-account page. Please sign in or create the account yourself (I never handle passwords). Once the application steps appear, I\'ll fill each one.',
     needsApplyPage: () => !q('[data-automation-id="applyFlowPage"], [data-automation-id^="formField"]'),
-    ignore: el => commonIgnore(el) || el.type === 'password' || (/searchBox|globalSearch/i.test(el.getAttribute('data-automation-id') || '') && !el.closest('[data-automation-id^="formField"]')),
+    ignore: el => commonIgnore(el) || el.type === 'password' || (/searchBox|globalSearch/i.test(el.getAttribute('data-automation-id') || '') && !el.closest('[data-automation-id^="formField"]')) || !!WD_PART(el),
     labelFor(el) {
       const box = el.closest('[data-automation-id^="formField"]');
       if (!box) return '';
@@ -147,6 +152,19 @@
       return l ? t(l) : '';
     },
     extraFields(root, api) {
+      const dates = new Map();
+      root.querySelectorAll('input').forEach(el => {
+        const k = WD_PART(el); if (!k || el.disabled) return;
+        const box = el.closest('[data-automation-id^="formField"]') || el.closest('[data-automation-id="dateInputWrapper"]') || el.parentElement;
+        if (!box.getClientRects().length) return;
+        api.seen.add(el);
+        if (!dates.has(box)) dates.set(box, {});
+        dates.get(box)[k] = el;
+      });
+      dates.forEach((parts, box) => {
+        const el = parts.month || parts.day || parts.year, l = box.querySelector('label, [data-automation-id="formLabel"], legend');
+        api.push({ kind: 'dateparts', el, parts, container: box, name: '', idAttr: el.id || '', desc: ' ', label: api.cleanLabel(l ? t(l) : ''), required: /\*/.test(l ? t(l) : '') });
+      });
       Array.from(root.querySelectorAll('button[aria-haspopup="listbox"]')).forEach(b => {
         if (api.seen.has(b) || b.closest('#jaa-host') || !b.getClientRects().length) return;
         api.seen.add(b);
@@ -251,16 +269,47 @@
   // Workable — data-ui hooks on apply.workable.com
   const workable = {
     name: 'Workable',
+    // it guesses your city from your internet connection
+    sitePrefill: f => f.idAttr === 'address' && /^[^,]+, [^,]+$/.test(f.el.value),
     match: l => /(^|\.)workable\.com$/.test(l.hostname),
     formRoot: () => q('[data-ui="application-form"]') || q('form[data-ui]') || q('#application-form') || q('form') || document,
     needsApplyPage: () => !/\/apply\/?$|\/j\//i.test(location.pathname) && !q('[data-ui="application-form"], form input[type="email"], form input[name*="email" i]'),
     applyHint: 'Open the Workable Apply page first, then press Fill.',
-    ignore: el => commonIgnore(el) || el.type === 'password',
+    // Education and Experience: "+ Add" opens a small editor, "Update" keeps the entry (it doesn't send the application)
+    async fillSections(p, C) {
+      const done = [];
+      const jobs = (p.workHistory || []).map(j => ({ name: j.company || j.title, skip: !j.title, title: j.title, company: j.company, summary: (j.bullets || []).map(b => '• ' + b).join('\n'), start_date: [j.start, false], end_date: [JAA.isPresentEnd(j.end) ? '' : j.end, true], current: JAA.isPresentEnd(j.end) }));
+      const edu = C.eduOrder(p).map(e => ({ name: e.school, skip: !e.school, school: e.school, field_of_study: e.field, degree: e.status === 'in progress' && e.degree ? e.degree + ' (in progress)' : e.degree, start_date: [e.start, false], end_date: [e.end, true] }));
+      for (const [ui, list] of [['experience', jobs], ['education', edu]]) {
+        const box = q(`[data-ui="${ui}"]`); if (!box || box.querySelector('[data-ui="editor"]')) continue; // you're editing one yourself
+        for (const e of list.slice().reverse()) { // each new one goes on top, so the newest is added last
+          if (e.skip || C.norm(t(box)).includes(C.norm(e.name))) continue;
+          const add = box.querySelector('button[data-ui="add-section"]'); if (!add || add.disabled) break;
+          add.click(); let ed = null;
+          for (let i = 0; i < 20 && !(ed = box.querySelector('[data-ui="editor"]')); i++) await C.sleep(100);
+          if (!ed) break;
+          for (const k of ['title', 'company', 'summary', 'school', 'field_of_study', 'degree', 'start_date', 'end_date']) {
+            const el = ed.querySelector(`[name="${k}"]`); let v = e[k]; if (!el || !v) continue;
+            if (Array.isArray(v)) v = v[0] ? C.dateText(v[0], v[1], { kind: 'text', inputType: 'text', el }) : '';
+            if (v && /_date$/.test(k)) await C.typeKeys(el, v); // a masked box: it breaks unless it is typed into
+            else if (v) { C.typeInto(el, el.maxLength > 0 ? String(v).slice(0, el.maxLength) : v); C.leave(el); await C.sleep(40); }
+          }
+          const cur = ed.querySelector('[role="checkbox"]'); if (e.current && cur && cur.getAttribute('aria-checked') !== 'true') cur.click();
+          await C.sleep(150);
+          const ok = ed.querySelector('button[data-ui="save-section"]'); if (ok) ok.click();
+          for (let i = 0; i < 12 && ed.isConnected; i++) await C.sleep(100);
+          if (ed.isConnected) { done.push({ label: (ui === 'education' ? 'Education: ' : 'Experience: ') + e.name, ok: false }); break; } // it wants something: left open for you
+          done.push({ label: (ui === 'education' ? 'Education: ' : 'Experience: ') + e.name, ok: true });
+        }
+      }
+      return done;
+    },
+    ignore: el => commonIgnore(el) || el.type === 'password' || !!el.closest('[data-ui="editor"]'),
     labelFor(el) {
-      const box = el.closest('[data-ui="section-fields"], [data-ui="section"], [class*="field" i], fieldset, label');
-      if (!box) return '';
-      const l = box.querySelector('label, [data-ui*="label" i], legend, [class*="label" i]');
-      return l ? t(l) : (el.getAttribute('aria-label') || '');
+      if (el.type === 'tel') return 'Phone';
+      // each box names its own label ("address_label"); the sections around them hold many boxes
+      const own = String(el.getAttribute('aria-labelledby') || '').split(/\s+/).map(i => i && document.getElementById(i)).find(x => x && !/^description/.test(x.id));
+      return own ? t(own) : '';
     },
     jobInfo() {
       const title = t(q('[data-ui="job-title"]')) || t(q('h1')) || meta('og:title') || document.title;
@@ -280,7 +329,7 @@
     applyHint: 'Open the BambooHR application form for this job, then press Fill.',
     ignore: commonIgnore,
     labelFor(el) {
-      const box = el.closest('.field, .form-group, [class*="Field" i], fieldset, label');
+      const box = oneBox(el, '.field, .form-group, [class*="Field" i], fieldset, label');
       const l = box && box.querySelector('label, legend, .label');
       return l ? t(l) : '';
     },
@@ -303,7 +352,7 @@
     applyHint: 'Open Taleo’s Apply page (jobapply), then press Fill. Multi-step: fill what’s visible; you press Next.',
     ignore: el => commonIgnore(el) || el.type === 'password' || /captcha/i.test(el.id + el.name),
     labelFor(el) {
-      const box = el.closest('tr, .form-group, [class*="fieldset" i], fieldset, td');
+      const box = oneBox(el, 'tr, .form-group, [class*="fieldset" i], fieldset, td');
       if (!box) return '';
       const l = box.querySelector('label, .label, span[id*="Label"], legend');
       return l ? t(l) : '';
@@ -327,7 +376,9 @@
     applyHint: 'Open the JazzHR /apply page, then press Fill.',
     ignore: commonIgnore,
     labelFor(el) {
-      const box = el.closest('.field, .form-group, label, fieldset, tr');
+      // street, city, state and zip share one "Address" label
+      const part = (el.name || '').match(/^resumator-(city|state|postal|zip)/); if (part) return { city: 'City', state: 'State', postal: 'Zip', zip: 'Zip' }[part[1]];
+      const box = oneBox(el, '.field, .form-group, label, fieldset, tr');
       const l = box && box.querySelector('label, .label, th, legend');
       return l ? t(l) : '';
     },
@@ -343,14 +394,14 @@
 
   // SmartRecruiters
   const smartrecruiters = {
-    name: 'SmartRecruiters',
+    name: 'SmartRecruiters', deep: true, // its boxes live inside custom elements
     match: l => /(^|\.)smartrecruiters\.com$/.test(l.hostname) || /(^|\.)smartr\.me$/.test(l.hostname),
     formRoot: () => q('[data-test="application-form"]') || q('#st-applicationForm') || q('form') || document,
     needsApplyPage: () => !/\/apply/i.test(location.pathname) && !q('form input[type="email"], form input[name*="email" i]'),
     applyHint: 'Click Apply on SmartRecruiters, then press Fill on the application form.',
     ignore: el => commonIgnore(el) || el.type === 'password',
     labelFor(el) {
-      const box = el.closest('[class*="field" i], .MuiFormControl-root, label, fieldset');
+      const box = oneBox(el, '[class*="field" i], .MuiFormControl-root, label, fieldset');
       const l = box && box.querySelector('label, legend, .MuiFormLabel-root');
       return l ? t(l) : '';
     },
@@ -373,7 +424,7 @@
     applyHint: 'Open the Rippling apply flow, then press Fill on the visible step.',
     ignore: el => commonIgnore(el) || el.type === 'password',
     labelFor(el) {
-      const box = el.closest('[class*="field" i], label, fieldset, .MuiFormControl-root');
+      const box = oneBox(el, '[class*="field" i], label, fieldset, .MuiFormControl-root');
       const l = box && box.querySelector('label, legend, .MuiFormLabel-root');
       return l ? t(l) : '';
     },
@@ -393,7 +444,7 @@
     applyHint: 'Open the iCIMS application form (may be inside a frame). Fill works on the form document you see.',
     ignore: el => commonIgnore(el) || el.type === 'password',
     labelFor(el) {
-      const box = el.closest('.iCIMS_TableRow, tr, .field, label, fieldset');
+      const box = oneBox(el, '.iCIMS_TableRow, tr, .field, label, fieldset');
       const l = box && box.querySelector('label, .iCIMS_InfoMsg, th, legend');
       return l ? t(l) : '';
     },
@@ -416,7 +467,7 @@
     applyHint: 'Open Eightfold’s apply flow, then press Fill.',
     ignore: commonIgnore,
     labelFor(el) {
-      const box = el.closest('.field, [class*="form-group" i], label, fieldset');
+      const box = oneBox(el, '.field, [class*="form-group" i], label, fieldset');
       const l = box && box.querySelector('label, legend');
       return l ? t(l) : '';
     },
@@ -465,7 +516,18 @@
   const paylocity = detectOnly('Paylocity', l => /(^|\.)paylocity\.com$/.test(l.hostname));
   const ukg = detectOnly('UKG / UltiPro', l => /(^|\.)ultipro\.com$|(^|\.)ultipro\.ca$|(^|\.)ukg\.net$/.test(l.hostname));
   const jobvite = detectOnly('Jobvite', l => /(^|\.)jobvite\.com$/.test(l.hostname));
-  const breezy = detectOnly('Breezy', l => /(^|\.)breezy\.hr$/.test(l.hostname));
+  const breezy = detectOnly('Breezy', l => /(^|\.)breezy\.hr$/.test(l.hostname), {
+    addsInline: true, // "Add Position" / "Add Education"
+    labelFor(el) {
+      if (el.type === 'date') { // its placeholder says "Company"; the words before the box say what it is
+        for (let n = el.previousSibling; n; n = n.previousSibling) { const x = t(n); if (x) return x; if (n.nodeName === 'INPUT') break; }
+      }
+      const li = el.closest('li.experience'); if (li) return el.placeholder === 'Summary' ? 'Description' : el.placeholder || '';
+      let last = ''; // the h3 above it
+      if (el.tagName === 'TEXTAREA') { const s = el.closest('.section'); if (s) s.querySelectorAll('h2, h3').forEach(h => { if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) last = t(h); }); }
+      return last;
+    }
+  });
   const personio = detectOnly('Personio', l => /(^|\.)personio\.com$|(^|\.)personio\.de$/.test(l.hostname));
   const dayforce = detectOnly('Dayforce', l => /(^|\.)dayforcehcm\.com$|(^|\.)dayforce\.com$/.test(l.hostname));
   const teamtailor = detectOnly('Teamtailor', l => /(^|\.)teamtailor\.com$/.test(l.hostname));

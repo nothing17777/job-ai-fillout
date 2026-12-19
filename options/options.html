@@ -4,7 +4,7 @@
 <nav id="side" aria-label="Settings">
   <span class="brand"><img src="../icons/icon48.png" width="30" height="30" alt=""><span><strong>Job AI Fillout</strong><span id="ver" class="ver"></span></span></span>
   <div class="links">
-    <b>You</b><a href="#profile">Profile</a><a href="#resume">Resume</a><a href="#bank">Answer bank</a><a href="#style">Writing style</a>
+    <b>You</b><a href="#profile">Profile</a><a href="#resume">Resume</a><a href="#linkedin">LinkedIn</a><a href="#bank">Answer bank</a><a href="#style">Writing style</a>
     <b>Applications</b><a href="../jobs/jobs.html" target="_blank">Find internships</a><a href="#tracker">Tracker</a><a href="#library">Saved resumes</a><a href="#tailoring">Tailoring</a>
     <b>Filling</b><a href="#ai">AI services</a><a href="#behaviour">Behaviour</a><a href="#fields">Fields to fill</a><a href="#sites">Sites</a>
     <b>Data</b><a href="#backups">Backups</a><a href="#io">Import / export</a><a href="../onboarding/welcome.html" target="_blank">Open setup</a>
@@ -38,6 +38,10 @@
       <button id="resumeRemove" type="button" class="secondary">Remove</button></div>
     <label class="check"><input id="importAI" type="checkbox" checked> Let my AI read the details (jobs, education, skills). Off = only email, phone and links are read.</label>
     <div id="importer" class="imp"></div>
+  </section>
+
+  <section id="linkedin"><h2>LinkedIn</h2>
+    <div id="linkedinImport" class="imp"></div>
   </section>
 
   <section id="tailoring"><h2>Tailoring</h2>
@@ -183,6 +187,8 @@
 <script src="../lib/tailor.js"></script>
 <script src="../lib/exp-editor.js"></script>
 <script src="../lib/importer.js"></script>
+<script src="../lib/schools.js"></script>
+<script src="../lib/linkedin.js"></script>
 <script src="../lib/activation.js"></script>
 <script src="../lib/api-ui.js"></script>
 <script src="options.js"></script>

@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["jobs/**", "lib/jobfeed.js", "lib/jobpresets.js", "lib/match.js", "scripts/**", ".github/workflows/jobs.yml"]
+    paths: ["jobs/**", "lib/jobfeed.js", "lib/jobpresets.js", "lib/jobboards.js", "lib/companies.js", "lib/match.js", "scripts/**", ".github/workflows/jobs.yml"]
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
         run: |
           mkdir -p site/jobs site/lib site/icons
           cp jobs/* site/jobs/
-          cp lib/defaults.js lib/pageutil.js lib/match.js lib/jobfeed.js lib/jobpresets.js lib/pages.css site/lib/
+          cp lib/defaults.js lib/pageutil.js lib/match.js lib/jobfeed.js lib/jobpresets.js lib/companies.js lib/pages.css site/lib/
           cp icons/icon32.png icons/icon48.png icons/icon128.png site/icons/
           printf '<!doctype html><meta charset="utf-8"><title>Undergrad internships</title><link rel="icon" type="image/png" href="icons/icon48.png"><meta http-equiv="refresh" content="0; url=jobs/jobs.html"><a href="jobs/jobs.html">Undergrad internships</a>\n' > site/index.html
           touch site/.nojekyll

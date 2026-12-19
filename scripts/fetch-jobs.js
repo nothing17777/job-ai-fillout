@@ -8,13 +8,14 @@
 
 import '../lib/jobfeed.js';
 import '../lib/jobpresets.js';
+import '../lib/jobboards.js';
 const F = globalThis.JAA.jobfeed;
 const PRESET = globalThis.JAA.jobPresets.california;
 
 const OUT = Deno.args[0] || 'site/jobs.json';
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
-const TEXT_KEEP = 1500;           // description kept per job (enough for the match score)
-const DETAIL_MAX = 900;           // descriptions fetched per run for CA jobs that came without one
+const TEXT_KEEP = 3000;           // description kept per job, requirements first (for the match score)
+const DETAIL_MAX = 2500;          // descriptions fetched per run for CA jobs that came without one
 const SCOPE = { internOnly: true, fields: { swe: true, security: true, aiml: true, ee: true } };
 
 const fetchUA = (url, init = {}) => {
@@ -23,15 +24,16 @@ const fetchUA = (url, init = {}) => {
 };
 
 const keys = { adzunaId: Deno.env.get('ADZUNA_APP_ID') || '', adzunaKey: Deno.env.get('ADZUNA_APP_KEY') || '' };
-const feeds = ['simplify', 'vansh', 'zapply', 'zapplyML', 'dreamwork', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
+const feeds = ['simplify', 'vansh', 'zapply', 'zapplyML', 'dreamwork', 'internatlas', 'dreamworkOpen', 'aprameyak', 'zshah', 'cyber', 'applyguy', 'speedySWE', 'speedyAI', 'resumax', 'derec', 'notifyEng', 'notifyOff', 'google', 'apple', 'amazon', 'hn', 'himalayas', 'jobicy', 'remoteok', 'remotive', 'arbeitnow'].concat(keys.adzunaId ? ['adzuna'] : []);
 const sources = feeds.map(type => ({ type, ref: '', name: F.SOURCES[type].fixedName || F.SOURCES[type].label }))
-  .concat(PRESET.filter(p => !['google', 'apple', 'amazon'].includes(p.type)));
+  .concat(PRESET.concat(globalThis.JAA.jobBoards).filter(p => !['google', 'apple', 'amazon'].includes(p.type)))
+  .filter((s, i, all) => all.findIndex(x => F.sourceKey(x).toLowerCase() === F.sourceKey(s).toLowerCase()) === i);
 
 const t0 = Date.now();
 const status = {};
 const jobsBySource = {};
 let done = 0;
-const ctx = { fetch: fetchUA, query: 'intern', location: '', keys, concurrency: 8, slowGap: 600 };
+const ctx = { fetch: fetchUA, query: 'intern', location: '', keys, concurrency: 8, slowGap: 300 };
 let retries = 0;
 await F.fetchAll(sources, ctx, async (s, r) => {
   if ((r.status === 429 || (r.status === 403 && s.type === 'eightfold')) && ++retries <= 10) {
@@ -65,30 +67,33 @@ const keysSorted = Object.keys(jobsBySource).sort((a, b) => (order[(F.SOURCES[a.
 let jobs = F.dedupe(keysSorted.flatMap(k => jobsBySource[k])).filter(F.forUndergrads);
 
 // keep firstSeen from the previous run (to mark new jobs) and descriptions we already fetched
-let prev = [];
-try { prev = JSON.parse(await Deno.readTextFile(OUT + '.prev')).jobs || []; } catch (_) { /* first run */ }
+let prev = [], prevKeep = 0; // older runs cut descriptions shorter: read those again
+try { const d = JSON.parse(await Deno.readTextFile(OUT + '.prev')); prev = d.jobs || []; prevKeep = d.textKeep || 0; } catch (_) { /* first run */ }
 const prevById = new Map(prev.map(j => [j.id, j]));
 const now = new Date().toISOString();
-jobs.forEach(j => { const p = prevById.get(j.id); j.firstSeen = (p && p.firstSeen) || now; if (!j.text && p && p.text) j.text = p.text; });
+jobs.forEach(j => { const p = prevById.get(j.id); j.firstSeen = (p && p.firstSeen) || now; if (!j.text && p && p.text && prevKeep >= TEXT_KEEP) j.text = p.text; });
 
 // descriptions for California jobs that came without one (Workday, lists), so match scores work
 const need = jobs.filter(j => !j.text && F.REGIONS.california.test(j.location)).slice(0, DETAIL_MAX);
 console.log(`fetching ${need.length} descriptions`);
 const wd = need.filter(j => /myworkdayjobs\.com/.test(j.url)), other = need.filter(j => !/myworkdayjobs\.com/.test(j.url));
 const pool = async (list, n, gap) => { let i = 0; await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const j = list[i++]; j.text = await F.fetchDetail(j, { fetch: fetchUA }); if (gap) await new Promise(r => setTimeout(r, gap)); } })); };
-await Promise.all([pool(other, 6, 0), pool(wd, 1, 400)]);
+await Promise.all([pool(other, 8, 0), ...Object.values(Object.groupBy(wd, j => (j.url.match(/\.(wd\d+)\./) || [])[1] || '')).map(l => pool(l, 1, 250))]);
+const gone = jobs.filter(j => j.gone).length;
+console.log(`dropped ${gone} California listings whose page is gone`);
+jobs = jobs.filter(j => !j.gone);
 
 jobs = jobs.filter(F.forUndergrads);
 
 const slim = jobs.map(j => {
   const o = { id: j.id, source: j.source, via: j.via, company: j.company, title: j.title, location: j.location, remote: j.remote, posted: j.posted, url: j.url, firstSeen: j.firstSeen };
-  for (const f of ['department', 'salary', 'category', 'terms', 'sponsorship']) if (j[f]) o[f] = j[f];
+  for (const f of ['department', 'salary', 'category', 'terms', 'sponsorship', 'domain', 'degrees']) if (j[f]) o[f] = j[f];
   if (j.also && j.also.length) o.also = j.also;
-  if (j.text) o.text = j.text.slice(0, TEXT_KEEP);
+  if (j.text) o.text = F.condense(j.text, j.remote || F.REGIONS.california.test(j.location) ? TEXT_KEEP : 1200); // shorter elsewhere, to keep the file small
   return o;
 });
 const credits = Array.from(new Set(Object.keys(jobsBySource).map(k => (F.SOURCES[k.split(':')[0]] || {}).credit).filter(Boolean)));
-const out = { coverage, generatedAt: now, tookSeconds: Math.round((Date.now() - t0) / 1000), scope: SCOPE, sources: Object.keys(status).length, errors: Object.values(status).filter(s => s.error).length, credits, status, jobs: slim };
+const out = { textKeep: TEXT_KEEP, coverage, generatedAt: now, tookSeconds: Math.round((Date.now() - t0) / 1000), scope: SCOPE, sources: Object.keys(status).length, errors: Object.values(status).filter(s => s.error).length, credits, status, jobs: slim };
 await Deno.mkdir(OUT.split('/').slice(0, -1).join('/') || '.', { recursive: true });
 await Deno.writeTextFile(OUT, JSON.stringify(out));
 const la = slim.filter(j => F.REGIONS.la.test(j.location)).length;

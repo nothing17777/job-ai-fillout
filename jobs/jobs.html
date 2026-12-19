@@ -31,13 +31,14 @@
       <label class="tog ext-only"><input id="fIntern" type="checkbox"> Internships only</label>
     </div>
     <div class="grid">
-      <label class="f">Location (first one ranks highest)<input id="fLocation" type="text" placeholder="los angeles, remote"></label>
+      <label class="f">Location (first one ranks highest)<input id="fLocation" type="text" placeholder="los angeles, california, remote"></label>
       <label class="f">Title or company has<input id="fKeywords" type="text" placeholder="backend, robotics, nvidia"></label>
       <label class="f">Title doesn't have<input id="fExclude" type="text" placeholder="manager, sales"></label>
       <label class="f">Posted<select id="fAge"><option value="0">Any time</option><option value="1">Last 24 hours</option><option value="3">Last 3 days</option><option value="7">Last week</option><option value="30">Last month</option><option value="90">Last 3 months</option></select></label>
       <label class="f">Then sort by<select id="fSort"><option value="match">Best match to my resume</option><option value="new">Newest</option><option value="company">Company</option></select></label>
     </div>
     <div class="row checks">
+      <label class="tog"><input id="fTop" type="checkbox"> Top companies only</label>
       <label class="tog"><input id="fNew" type="checkbox"> New since last check</label>
       <label class="tog"><input id="fHideTracked" type="checkbox"> Hide jobs I saved or applied to</label>
       <label class="tog"><input id="fShowHidden" type="checkbox"> Show jobs I hid</label>
@@ -88,5 +89,6 @@
 <script src="../lib/match.js"></script>
 <script src="../lib/jobfeed.js"></script>
 <script src="../lib/jobpresets.js"></script>
+<script src="../lib/companies.js"></script>
 <script src="jobs.js"></script>
 </body></html>

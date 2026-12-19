@@ -40,9 +40,9 @@
 
   /* ---------- state ---------- */
   const DEFAULTS = {
-    feeds: { simplify: true, vansh: true, zapply: true, zapplyML: true, dreamwork: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
+    feeds: { simplify: true, vansh: true, zapply: true, zapplyML: true, dreamwork: true, internatlas: true, dreamworkOpen: true, aprameyak: true, zshah: true, cyber: true, applyguy: true, speedySWE: true, speedyAI: true, resumax: true, derec: true, notifyEng: true, notifyOff: true, simplifyNewGrad: false, google: true, apple: true, amazon: true, hn: true, himalayas: true, jobicy: true, remoteok: true, remotive: true, arbeitnow: true, adzuna: false },
     usePreset: true, presetLA: false, sources: [], keys: { adzunaId: '', adzunaKey: '' }, hidden: [], saved: [],
-    filters: { internOnly: true, fields: { swe: true, security: true, aiml: true, ee: true }, location: 'los angeles, remote', keywords: '', exclude: '', maxAgeDays: 0, sort: 'match', onlyNew: false, hideTracked: false, showHidden: false },
+    filters: { internOnly: true, fields: { swe: true, security: true, aiml: true, ee: true }, location: 'los angeles, california, remote', keywords: '', exclude: '', maxAgeDays: 0, sort: 'match', onlyNew: false, topOnly: false, hideTracked: false, showHidden: false },
     resume: ''
   };
   let S = null;                       // settings
@@ -123,6 +123,7 @@
     const keys = Object.keys(C.bySource).sort((a, b) => order.indexOf((F.SOURCES[a.split(':')[0]] || {}).kind) - order.indexOf((F.SOURCES[b.split(':')[0]] || {}).kind));
     ALL = F.dedupe(keys.flatMap(k => C.bySource[k].map(j => Object.assign({}, j))));
     if (!IS_EXT) ALL = ALL.filter(F.forUndergrads);
+    JAA.companies.learn(ALL);
     // a job keeps the LA flag of the preset company it came from, or gets it from its location
     ALL.forEach(j => { j.inLA = F.REGIONS.la.test(j.location); });
   }
@@ -135,9 +136,10 @@
     const f = S.filters;
     const hidden = new Set(S.hidden);
     VIEW = F.filterJobs(ALL, { scope: { internOnly: internOnly(), fields: f.fields }, keywords: f.keywords, exclude: f.exclude, location: f.location, maxAgeDays: +f.maxAgeDays, newSince: f.onlyNew ? C.prevCheck : '' })
+      .filter(j => !f.topOnly || JAA.companies.isTop(j.company))
       .filter(j => f.showHidden || !hidden.has(j.id))
       .filter(j => !f.hideTracked || !(trackedRow(j) || S.saved.some(s => s.id === j.id)));
-    const sc = j => { const s = scores.get(j.id); return s ? s.score : -1; };
+    const sc = j => { const s = scores.get(j.id); return s ? (s.thin ? -0.5 : s.score) : -1; }; // too few skills listed to score: below the scored ones
     const t = j => Date.parse(j.posted || j.firstSeen || 0) || 0;
     VIEW.sort((a, b) => F.locRank(a, f.location) - F.locRank(b, f.location) ||
       (f.sort === 'match' ? (sc(b) - sc(a)) || (t(b) - t(a)) : f.sort === 'company' ? a.company.localeCompare(b.company) || t(b) - t(a) : t(b) - t(a)));
@@ -183,7 +185,19 @@
   function scoreBox(j) {
     const s = scores.get(j.id);
     if (!s) return h('div', { class: 'score', title: resumeText ? 'No job description to compare yet' : 'Add your resume for a match score' }, '–');
+    if (s.thin) return h('div', { class: 'score', title: 'This job\'s description names too few skills for a fair score' }, '–');
     return h('div', { class: 'score ' + s.band.tone, title: `${s.band.label}: ${s.matchedCount} of ${s.total} keywords from this job are in your resume` }, String(s.score), h('small', {}, 'match'));
+  }
+  // the company's site icon, or its first letter when there is none
+  function logo(j) {
+    const box = h('div', { class: 'logo', 'aria-hidden': 'true' }, (String(j.company || '?').match(/[\p{L}\p{N}]/u) || ['?'])[0].toUpperCase());
+    const src = JAA.companies.logo(j.company);
+    if (src) {
+      const img = new Image(); img.alt = ''; img.referrerPolicy = 'no-referrer';
+      img.onload = () => { if (img.naturalWidth > 16 || JAA.companies.sure(j.company)) { box.textContent = ''; box.classList.add('has'); box.appendChild(img); } }; // 16 px = the "no icon" placeholder
+      img.src = src;
+    }
+    return box;
   }
   function row(j) {
     const s = scores.get(j.id);
@@ -202,8 +216,8 @@
     if (tr) pills.push(h('span', { class: 'pill ok' }, (JAA.STAGE_LABEL && JAA.STAGE_LABEL[tr.stage]) || 'In tracker'));
     const hidden = S.hidden.includes(j.id);
     const li = h('li', { 'data-id': j.id, class: hidden ? 'hid' : '' },
-      scoreBox(j),
-      h('div', {},
+      scoreBox(j), logo(j),
+      h('div', { class: 'info' },
         h('a', { class: 'jt', href: j.url, target: '_blank', rel: 'noopener' }, j.title),
         h('div', { class: 'meta' }, h('b', {}, j.company), j.location ? ' · ' : '', j.location ? h('span', { class: 'loc', title: j.location }, j.location) : '', j.posted ? ' · ' + when(j.posted) : '', ' · ', h('span', { class: 'muted' }, j.via + (j.also && j.also.length ? ' +' + j.also.length : ''))),
         pills.length ? h('div', { class: 'meta2' }, pills) : null,
@@ -373,7 +387,7 @@
     document.querySelectorAll('[data-field]').forEach(cb => { cb.checked = !!f.fields[cb.dataset.field]; cb.onchange = () => { f.fields[cb.dataset.field] = cb.checked; changed(); }; });
     const bind = (id, key, prop) => { const el = $(id); el[prop] = f[key]; el.addEventListener(prop === 'checked' || el.tagName === 'SELECT' ? 'change' : 'input', () => { f[key] = el[prop]; changed(); }); };
     bind('fIntern', 'internOnly', 'checked'); bind('fLocation', 'location', 'value'); bind('fKeywords', 'keywords', 'value'); bind('fExclude', 'exclude', 'value');
-    bind('fAge', 'maxAgeDays', 'value'); bind('fSort', 'sort', 'value'); bind('fNew', 'onlyNew', 'checked'); bind('fHideTracked', 'hideTracked', 'checked'); bind('fShowHidden', 'showHidden', 'checked');
+    bind('fAge', 'maxAgeDays', 'value'); bind('fSort', 'sort', 'value'); bind('fTop', 'topOnly', 'checked'); bind('fNew', 'onlyNew', 'checked'); bind('fHideTracked', 'hideTracked', 'checked'); bind('fShowHidden', 'showHidden', 'checked');
     $('usePreset').onchange = e => { S.usePreset = e.target.checked; saveSettings(); renderSources(); };
     $('presetLA').onchange = e => { S.presetLA = e.target.checked; saveSettings(); renderSources(); };
     $('adzunaId').value = S.keys.adzunaId; $('adzunaKey').value = S.keys.adzunaKey;
@@ -399,15 +413,14 @@
       C.credits = d.credits || [];
       C.bySource = { daily: (d.jobs || []).map(j => Object.assign({ text: '', department: '', salary: '', category: '', terms: '', sponsorship: '' }, j)) };
       rebuild(); render(); renderSources();
-      const cov = Object.values(d.coverage || {});
-      const covTxt = cov.length ? ` Overlap check: ${cov.map(c => `${c.percent}% of ${c.label}' California internships were also found by the other sources`).join('; ')}.` : '';
-      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${ALL.length.toLocaleString()} undergrad internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.` + covTxt);
+      setStatus(`Updated ${new Date(d.generatedAt).toLocaleString()} by the daily run · ${ALL.length.toLocaleString()} undergrad internships from ${d.sources} sources${d.errors ? ` (${d.errors} couldn't be read)` : ''}.`);
     } catch (e) { setStatus('Could not load today\'s jobs: ' + e.message, true); }
     $('refresh').disabled = false;
   }
 
   async function init() {
     S = deep(DEFAULTS, (await store.get('jobFinder')) || {});
+    if (S.filters.location === 'los angeles, remote') S.filters.location = DEFAULTS.filters.location; // the old default
     if (!IS_EXT) { try { const h = await fetch('../jobs.json', { method: 'HEAD', cache: 'no-cache' }); STATIC = h.ok; } catch (_) { /* server mode */ } }
     if (STATIC) {
       document.body.classList.add('static');

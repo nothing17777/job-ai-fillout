@@ -34,11 +34,14 @@ body.web .ext-only,body.ext .web-only{display:none!important}
 .listhead{margin:18px 4px 6px}
 .center{justify-content:center;text-align:center}
 .jobs{list-style:none;margin:0;padding:0}
-.jobs li{display:grid;grid-template-columns:56px 1fr auto;gap:14px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:8px 0}
+.jobs li{display:grid;grid-template-columns:56px 40px 1fr auto;gap:14px;align-items:start;background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin:8px 0}
 .jobs li.hid{opacity:.55}
 .score{width:56px;height:56px;border-radius:12px;display:grid;place-items:center;text-align:center;font-weight:800;font-size:17px;line-height:1;background:#f1f5f9;color:#64748b}
 .score small{display:block;font-size:9.5px;font-weight:600;margin-top:3px;letter-spacing:.02em}
 .score.ok{background:#dcfce7;color:#166534}.score.warn{background:#fef3c7;color:#92400e}.score.bad{background:#fee2e2;color:#991b1b}
+.logo{width:40px;height:40px;border-radius:9px;display:grid;place-items:center;background:#eef2f7;color:#475569;font-weight:700;font-size:17px;overflow:hidden;margin-top:2px}
+.logo.has{background:#fff;border:1px solid var(--line)}.logo img{width:28px;height:28px;object-fit:contain}
+.info{min-width:0}
 .jt{font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}.jt:hover{color:var(--brand);text-decoration:underline}
 .meta{font-size:13px;color:#475569;margin-top:2px}
 .meta .loc{display:inline-block;max-width:520px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
@@ -48,7 +51,7 @@ body.web .ext-only,body.ext .web-only{display:none!important}
 .acts{display:flex;flex-direction:column;gap:6px;align-items:stretch;min-width:118px}
 .acts button,.acts a{font-size:13px;padding:8px 12px;justify-content:center}
 .acts .ghost{padding:4px 6px;font-size:12px}
-@media (max-width:700px){.jobs li{grid-template-columns:48px 1fr}.acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.intro .row{flex-direction:column;align-items:stretch}}
+@media (max-width:700px){.jobs li{grid-template-columns:56px 40px 1fr}.acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap}.intro .row{flex-direction:column;align-items:stretch}}
 
 /* static site (GitHub Pages): sources are fixed by the daily run */
 body.static #sourcesCard .feeds,body.static #sourcesCard .tog,body.static #addForm,body.static #addMsg,body.static #sources,body.static #adzunaKeys,body.static #sourcesCard h3:not(:nth-last-of-type(1)){display:none!important}

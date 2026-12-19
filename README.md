@@ -29,7 +29,7 @@ Click **Find internships** in the toolbar popup. It collects internships in soft
 
 Where it looks (all switchable under *Where it looks*):
 
-- **Internship lists:** SimplifyJobs and vanshb03 on GitHub, which track thousands of internships at companies of every size, on any site
+- **Internship lists:** SimplifyJobs, vanshb03, SpeedyApply, InternAtlas, Zapply, Dreamwork and others on GitHub, which track thousands of internships at companies of every size, on any site
 - **Companies:** about 850 California employers' job boards (Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Workday, Eightfold, Oracle), plus Google, Apple, Amazon, Microsoft and Netflix's own career sites. You can paste any other company's careers page: the finder detects the job board behind it, or reads the page's job listings.
 - **Job feeds:** Hacker News "Who is hiring", Himalayas, Jobicy, RemoteOK, Remotive, Arbeitnow, and Adzuna (with your free API key)
 
@@ -84,6 +84,7 @@ Plain JavaScript, no build step.
 | `lib/jobfeed.js` | Job finder: every job source's reader, internship/field/location filters, duplicate merging. If a source changes its format, fix its reader here. |
 | `lib/jobpresets.js` | The California company list (generated, each board checked when it was added) |
 | `jobs/` | The Find internships page (extension and website) |
+| `lib/jobboards.js` | Extra company job boards that only the daily website run reads |
 | `web/server.js` | The website's server: serves `jobs/` and fetches job sources for it |
 
 See [NOTICE.md](NOTICE.md) for credits.

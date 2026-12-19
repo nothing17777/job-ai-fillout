@@ -11,7 +11,7 @@ A Chrome extension that fills job applications using the AI chats you already us
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and choose this folder.
 3. On the setup page, sign in to at least 3 AI services.
-4. Add your resume. The AI sorts it into jobs, projects, schools and skills; check the result.
+4. Add your resume. The AI sorts it into jobs, projects, schools and skills; check the result. You can also add what's on your LinkedIn in the settings (**LinkedIn**): read your own profile while signed in, or drop in its "Save to PDF" file.
 5. Answer the rest of the "About you" questions once.
 
 ## Use
